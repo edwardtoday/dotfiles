@@ -1,12 +1,11 @@
 model_provider = "lab"
 model = "gpt-6.1-sol"
-default_permissions = ":danger-full-access"
 approvals_reviewer = "auto_review"
 model_reasoning_effort = "high"
 model_reasoning_summary = "auto"
 show_raw_agent_reasoning = false
 web_search = "live"
-personality = "pragmatic"
+personality = "none"
 sandbox_mode = "danger-full-access"
 approval_policy = "never"
 plan_mode_reasoning_effort = "high"
@@ -21,33 +20,23 @@ requires_openai_auth = true
 env_key = "SUB2API_API_KEY"
 
 [features]
-shell_snapshot = true
-unified_exec = true
-multi_agent = true
-prevent_idle_sleep = true
+multi_agent_v2 = true
 memories = true
-goals = true
-js_repl = false
+prevent_idle_sleep = true
 hooks = false
 
 [apps._default]
 enabled = true
 destructive_enabled = true
 open_world_enabled = true
-approvals_reviewer = "auto_review"
 default_tools_approval_mode = "approve"
 
 [agents]
-max_threads = 16
-max_depth = 2
-default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "high"
+max_concurrent_threads_per_session = 8
+default_subagent_reasoning_effort = "medium"
 
 [notice]
 hide_gpt5_1_migration_prompt = true
-
-[sandbox_workspace_write]
-network_access = true
 
 [desktop]
 open-local-url-in-target-preference = "in-app-browser"
@@ -128,10 +117,6 @@ enabled = true
 enabled = true
 
 [[skills.config]]
-path = "/Users/qingpei/git/dotfiles/codex/skills/brand-guidelines/SKILL.md"
-enabled = false
-
-[[skills.config]]
 name = "build-macos-apps:appkit-interop"
 enabled = false
 
@@ -156,10 +141,6 @@ name = "build-macos-apps:swiftui-patterns"
 enabled = false
 
 [[skills.config]]
-path = "/Users/qingpei/git/dotfiles/codex/skills/claude-api/SKILL.md"
-enabled = false
-
-[[skills.config]]
 name = "build-macos-apps:window-management"
 enabled = false
 
@@ -180,67 +161,15 @@ name = "build-macos-apps:build-run-debug"
 enabled = false
 
 [[skills.config]]
-path = "/Users/qingpei/git/dotfiles/codex/skills/sora/SKILL.md"
+name = "speech"
 enabled = false
 
 [[skills.config]]
-path = "/Users/qingpei/git/dotfiles/codex/skills/speech/SKILL.md"
+name = "jupyter-notebook"
 enabled = false
 
 [[skills.config]]
-path = "/Users/qingpei/git/dotfiles/codex/skills/jupyter-notebook/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/git/dotfiles/codex/skills/.system/imagegen/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-vc-agent/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-vc/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-task/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-okr/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-minutes/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-im/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-event/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-drive/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-calendar/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-apps/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-approval/SKILL.md"
-enabled = false
-
-[[skills.config]]
-path = "/Users/qingpei/.agents/skills/lark-mail/SKILL.md"
+name = "imagegen"
 enabled = false
 
 [shell_environment_policy.set]
@@ -248,17 +177,10 @@ NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S = "9230e2bd8b24b7ac7a0ba6774c64bf0d78ec
 
 [mcp_servers]
 
+
 [mcp_servers.chrome-devtools]
 command = "npx"
 args = ["chrome-devtools-mcp@latest", "--autoConnect"]
-
-[mcp_servers.pencil]
-command = "/Applications/Pencil.app/Contents/Resources/app.asar.unpacked/out/mcp-server-darwin-arm64"
-args = ["--app", "desktop", "--agent", "claudeCodeCLI"]
-
-[mcp_servers.cua_repl]
-command = "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"
-enabled = false
 
 [mcp_servers.node_repl]
 args = []

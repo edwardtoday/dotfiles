@@ -49,6 +49,21 @@ sources:
   openai-skills:
     repository: https://github.com/openai/skills.git
     revision: 49f948faa9258a0c61caceaf225e179651397431
+  benjitaylor-skills:
+    repository: https://github.com/benjitaylor/skills.git
+    revision: 299140fafd08df55a9c234e610c3f64af3f45531
+  claude-skill-typst:
+    repository: https://github.com/lucifer1004/claude-skill-typst.git
+    revision: 7b68017186e079f6c95933f08418e8164582ff3f
+  frontend-slides:
+    repository: https://github.com/zarazhangrui/frontend-slides.git
+    revision: 9906a34d640d2111f724544cbc50f7f130569ae1
+  huashu-motion:
+    repository: https://github.com/alchaincyf/huashu-motion.git
+    revision: f4f38bfe295a3f768753857be9236cc3277c7dad
+  video-shotcraft:
+    repository: https://github.com/Vincentwei1021/video-shotcraft.git
+    revision: 4f1fa2d735fae349f40500d9b77d4d478cc56609
 
 external_links:
   - { name: code-review, source: mattpocock, path: skills/engineering/code-review }
@@ -58,7 +73,6 @@ external_links:
   - { name: grill-me, source: mattpocock, path: skills/productivity/grill-me }
   - { name: grill-with-docs, source: mattpocock, path: skills/engineering/grill-with-docs }
   - { name: grilling, source: mattpocock, path: skills/productivity/grilling }
-  - { name: handoff, source: mattpocock, path: skills/productivity/handoff }
   - { name: implement, source: mattpocock, path: skills/engineering/implement }
   - { name: improve-codebase-architecture, source: mattpocock, path: skills/engineering/improve-codebase-architecture }
   - { name: resolving-merge-conflicts, source: mattpocock, path: skills/engineering/resolving-merge-conflicts }
@@ -74,12 +88,16 @@ external_links:
   - { name: guizang-ppt-skill, source: op7418, path: . }
   - { name: cloudflare-deploy, source: openai-skills, path: skills/.curated/cloudflare-deploy }
   - { name: security-threat-model, source: openai-skills, path: skills/.curated/security-threat-model }
+  - { name: stageshow, source: benjitaylor-skills, path: stageshow }
+  - { name: typst, source: claude-skill-typst, path: skills/typst }
+  - { name: frontend-slides, source: frontend-slides, path: plugins/frontend-slides/skills/frontend-slides }
+  - { name: huashu-motion, source: huashu-motion, path: skills/huashu-motion }
+  - { name: video-shotcraft, source: video-shotcraft, path: . }
 
 # These are retained installer records, not mounted skills. `npx skills` owns
 # their installation and lock state; do not vendor their content here.
 installer_lock: ~/.agents/.skill-lock.json
 unclassified_runtime_skills:
-  - frontend-skill
   - go-dev
   - internal-comms
   - jupyter-notebook
@@ -88,5 +106,4 @@ unclassified_runtime_skills:
   - python-dev
   - react-best-practices
   - speech
-  - theme-factory
   - transcribe

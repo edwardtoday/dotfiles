@@ -14,24 +14,6 @@
     "hasSeenNudge": true
   },
   "mcpServers": {
-    "chrome-devtools": {
-      "args": [
-        "chrome-devtools-mcp@latest",
-        "--autoConnect"
-      ],
-      "command": "npx",
-      "timeout": 60000
-    },
-    "pencil": {
-      "command": "/Applications/Pencil.app/Contents/Resources/app.asar.unpacked/out/mcp-server-darwin-arm64",
-      "args": [
-        "--app",
-        "desktop",
-        "--agent",
-        "geminiCLI"
-      ],
-      "env": {}
-    },
     "huashu-chrome": {
       "command": "npx",
       "args": [
@@ -40,7 +22,16 @@
         "mcp",
         "--client",
         "gemini"
-      ]
+      ],
+      "timeout": 60000
+    },
+    "chrome-devtools": {
+      "args": [
+        "chrome-devtools-mcp@latest",
+        "--autoConnect"
+      ],
+      "command": "npx",
+      "timeout": 60000
     }
   },
   "security": {

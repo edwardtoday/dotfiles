@@ -19,9 +19,9 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "0f1d8e1dbf52d39674f6e01aabd9cd377d1bb59b0ef1fb432d48733915d63695",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/0f1d8e1dbf52d39674f6e01aabd9cd377d1bb59b0ef1fb432d48733915d63695.tar.gz",
-      "archive_sha256": "2c21a1a8f3aa9075a5504364e7785b3b68f4dc9dd961e353ab24931302ed3d96",
+      "tree_sha256": "aca7106a049b00d6dd027ddc7707a714477d0338b784413c788d739249ee4098",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/aca7106a049b00d6dd027ddc7707a714477d0338b784413c788d739249ee4098.tar.gz",
+      "archive_sha256": "1f3d1fde88213e1ebd8e02fcec5093b8a82e730ba94b7fa6325eb42d725101e0",
       "name": "advance-my-gitlab-mrs",
       "runtime_path": "/Users/qingpei/.agents/skills/advance-my-gitlab-mrs",
       "source_path": "/Users/qingpei/.local/share/agent-skills/personal/skills/advance-my-gitlab-mrs",
@@ -95,12 +95,12 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "b12193e954b26b84265862d05ae772c08a45f712c35cd0d34b290316be7d1349",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/b12193e954b26b84265862d05ae772c08a45f712c35cd0d34b290316be7d1349.tar.gz",
-      "archive_sha256": "24585afac315805c5488c5bf1c9a8f515b9d50d02cf3abdc28a27f1da2c22ae5",
+      "tree_sha256": "788d66761c3b3f28eb7f014f88f0a46f2199ab2c30215edaa6490a44937b4ba1",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/788d66761c3b3f28eb7f014f88f0a46f2199ab2c30215edaa6490a44937b4ba1.tar.gz",
+      "archive_sha256": "e83a173ee85cfce66611559356cef17acd00af810e22600f44eb6561f60d36b2",
       "name": "codex-ppt",
       "runtime_path": "/Users/qingpei/.agents/skills/codex-ppt",
-      "source_path": "/Users/qingpei/.local/share/agent-skills/sources/ningzimu/skills/codex-ppt",
+      "source_path": "/Users/qingpei/.agents/skills/codex-ppt",
       "origin": {
         "kind": "git",
         "repository": "https://github.com/ningzimu/codex-ppt-skill.git",
@@ -158,6 +158,19 @@
       "dependencies": []
     },
     {
+      "tree_sha256": "1e0a7c668576b5e266fa772d772c1e96aec0fdf9b448cf23a3634e6e141d6217",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/1e0a7c668576b5e266fa772d772c1e96aec0fdf9b448cf23a3634e6e141d6217.tar.gz",
+      "archive_sha256": "a151fce6b8de4c6f1a5030d8c393c394e1c67c4209182ffc8c40d2d4254d8358",
+      "name": "dreamina-canvas-cli",
+      "runtime_path": "/Users/qingpei/.agents/skills/dreamina-canvas-cli",
+      "source_path": "/Users/qingpei/.agents/skills/dreamina-canvas-cli",
+      "origin": {
+        "kind": "unrecorded",
+        "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
+      },
+      "dependencies": []
+    },
+    {
       "tree_sha256": "aabf865d8f741dbdf490482a982d399d3b144d58a080883f9a9e81182de2db6f",
       "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/aabf865d8f741dbdf490482a982d399d3b144d58a080883f9a9e81182de2db6f.tar.gz",
       "archive_sha256": "fbb73f8a944c6684464bdd2c6fff873ebc94c5b06ead66fc45e88b2bb0014001",
@@ -174,15 +187,18 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "17349f44e2d93fe9b76cb3df08e2da5cf17f330435f8e30f0aea37d344f01c18",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/17349f44e2d93fe9b76cb3df08e2da5cf17f330435f8e30f0aea37d344f01c18.tar.gz",
-      "archive_sha256": "30b4de115ffa9b3745e5d60e2dbc6ca9da12ca63b191e2dbea62ec6ad393b0af",
-      "name": "frontend-skill",
-      "runtime_path": "/Users/qingpei/.agents/skills/frontend-skill",
-      "source_path": "/Users/qingpei/.agents/skills/frontend-skill",
+      "tree_sha256": "c6d0fe24ffc3e61c3c50bc640fca318081d925a695fd5f1068f6104f668e12ed",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/c6d0fe24ffc3e61c3c50bc640fca318081d925a695fd5f1068f6104f668e12ed.tar.gz",
+      "archive_sha256": "2a04407c7b8416caef75095f9ae0f89a95cb8c4648cf884fedd8b84e8ef39be7",
+      "name": "frontend-slides",
+      "runtime_path": "/Users/qingpei/.agents/skills/frontend-slides",
+      "source_path": "/Users/qingpei/.local/share/agent-skills/sources/frontend-slides/plugins/frontend-slides/skills/frontend-slides",
       "origin": {
-        "kind": "unrecorded",
-        "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
+        "kind": "git",
+        "repository": "https://github.com/zarazhangrui/frontend-slides.git",
+        "revision": "9906a34d640d2111f724544cbc50f7f130569ae1",
+        "subdir": "plugins/frontend-slides/skills/frontend-slides",
+        "note": "Current snapshot may include reviewed local overrides; do not overwrite from upstream."
       },
       "dependencies": []
     },
@@ -308,9 +324,9 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "904b621920e419f41f3c5512d03fdcb5cdb498f733a665bb8c218ca9e1c5a685",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/904b621920e419f41f3c5512d03fdcb5cdb498f733a665bb8c218ca9e1c5a685.tar.gz",
-      "archive_sha256": "663a6eea6f7f7049a2ffb4262921f2f0b98bb1a20a440a07122bdf8a7fc5fb47",
+      "tree_sha256": "a3d8ad6543788f40fd92fd745017a70007132408e253df08cd0c5e758ae0b852",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/a3d8ad6543788f40fd92fd745017a70007132408e253df08cd0c5e758ae0b852.tar.gz",
+      "archive_sha256": "a02586a0da7584f35427d77f7f9a612d60f274f721cdcfca5d2f8ece05c0752a",
       "name": "guizang-ppt-skill",
       "runtime_path": "/Users/qingpei/.agents/skills/guizang-ppt-skill",
       "source_path": "/Users/qingpei/.agents/skills/guizang-ppt-skill",
@@ -324,18 +340,123 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "ac5f7331f6534fd1b2d614412af3e55056af06d4c9ffb624fdcd70e3d5dbbe5a",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/ac5f7331f6534fd1b2d614412af3e55056af06d4c9ffb624fdcd70e3d5dbbe5a.tar.gz",
-      "archive_sha256": "d992436997b28b9cc858ca348535a908dd5ed373dfe894f3f904071d598976a4",
-      "name": "handoff",
-      "runtime_path": "/Users/qingpei/.agents/skills/handoff",
-      "source_path": "/Users/qingpei/.agents/skills/handoff",
+      "tree_sha256": "e7f10d0cf42a85e43da14cec28e256d0fce7ce15289382bbb8643a0a8b11f62d",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/e7f10d0cf42a85e43da14cec28e256d0fce7ce15289382bbb8643a0a8b11f62d.tar.gz",
+      "archive_sha256": "d3695997437963aa46cefd8ec86000647b85f6bfdc1e6bce98138a79ae6909a7",
+      "name": "huashu-art-motion",
+      "runtime_path": "/Users/qingpei/.agents/skills/huashu-art-motion",
+      "source_path": "/Users/qingpei/.agents/skills/huashu-art-motion",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/alchaincyf/huashu-art-motion.git",
+        "skill_path": "SKILL.md",
+        "installer_folder_hash": "9febcecee7e146cc2785beead188a5ae0e21eb65"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "c58ce1f16b2fa07525cf1d39bd50cc49e26695852e3facbce24a2e2d7f24215f",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/c58ce1f16b2fa07525cf1d39bd50cc49e26695852e3facbce24a2e2d7f24215f.tar.gz",
+      "archive_sha256": "92d70f8800d8d60374fa6bc83f762dbb2c780df66df86a575d9bb98be4d7c8ac",
+      "name": "huashu-design",
+      "runtime_path": "/Users/qingpei/.agents/skills/huashu-design",
+      "source_path": "/Users/qingpei/.agents/skills/huashu-design",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/alchaincyf/huashu-design.git",
+        "skill_path": "SKILL.md",
+        "installer_folder_hash": "59065698ad63f87ea1532c126c87f488d4f93fd6"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "4c5d5a08f2fcedd9fce546cd31d542d8863dd81221ade294531feb70d9a87643",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/4c5d5a08f2fcedd9fce546cd31d542d8863dd81221ade294531feb70d9a87643.tar.gz",
+      "archive_sha256": "afa661b4c374549e9fbca82e9183266257c32bd32f058753c60e278ad4cb93f2",
+      "name": "huashu-motion",
+      "runtime_path": "/Users/qingpei/.agents/skills/huashu-motion",
+      "source_path": "/Users/qingpei/.local/share/agent-skills/sources/huashu-motion/skills/huashu-motion",
       "origin": {
         "kind": "git",
-        "repository": "https://github.com/mattpocock/skills.git",
-        "revision": "2ab958093e83e0ec752e6c1c5932da465bf23e0c",
-        "subdir": "skills/productivity/handoff",
+        "repository": "https://github.com/alchaincyf/huashu-motion.git",
+        "revision": "f4f38bfe295a3f768753857be9236cc3277c7dad",
+        "subdir": "skills/huashu-motion",
         "note": "Current snapshot may include reviewed local overrides; do not overwrite from upstream."
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "a7e2ec8e02796301dfba4367a30346547dfe5067128586e58489a7a67144843c",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/a7e2ec8e02796301dfba4367a30346547dfe5067128586e58489a7a67144843c.tar.gz",
+      "archive_sha256": "ee4a9cf73a0e99d30d7c50dff2c0fb4d97b5bebf145631efcb9aeeaff00940eb",
+      "name": "huashu-nuwa",
+      "runtime_path": "/Users/qingpei/.agents/skills/huashu-nuwa",
+      "source_path": "/Users/qingpei/.agents/skills/huashu-nuwa",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/alchaincyf/nuwa-skill.git",
+        "skill_path": "SKILL.md",
+        "installer_folder_hash": "8944932e35597bbcaf52b807e506c3900d0557c1"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "50b89c2b099f7be556edfbc3da2781d2407fc18f3b852846d8d6486957baa6f2",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/50b89c2b099f7be556edfbc3da2781d2407fc18f3b852846d8d6486957baa6f2.tar.gz",
+      "archive_sha256": "b9ccba6f745fc3f4ab1b7b13f2f28b184577031e4b8450dcf49a1a65faa1eee2",
+      "name": "hyperframes",
+      "runtime_path": "/Users/qingpei/.agents/skills/hyperframes",
+      "source_path": "/Users/qingpei/.agents/skills/hyperframes",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/heygen-com/hyperframes.git",
+        "skill_path": "skills/hyperframes/SKILL.md",
+        "installer_folder_hash": "a31985688895e55eb4fc8ff0e6e6a6fe19949455"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "11290774dbf4950a248540dc09ecbf111d78084fb6c394e4e190ef6c1cff0d6f",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/11290774dbf4950a248540dc09ecbf111d78084fb6c394e4e190ef6c1cff0d6f.tar.gz",
+      "archive_sha256": "017a5f39939b475e4b6616a74366473cdc028f04dde6deaeba0f90fb4c201f50",
+      "name": "hyperframes-cli",
+      "runtime_path": "/Users/qingpei/.agents/skills/hyperframes-cli",
+      "source_path": "/Users/qingpei/.agents/skills/hyperframes-cli",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/heygen-com/hyperframes.git",
+        "skill_path": "skills/hyperframes-cli/SKILL.md",
+        "installer_folder_hash": "65aa33312b280d896aeb9ee68b2e7496b1f48c2b"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "b97814a15dfa9f644c19f62b916835b1cb1918f3d81a9f70eb76ac7bda211395",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/b97814a15dfa9f644c19f62b916835b1cb1918f3d81a9f70eb76ac7bda211395.tar.gz",
+      "archive_sha256": "73266ad1134d0538f1550bc05939a520b7df80c157dfc03a01758873d7f3e3fd",
+      "name": "hyperframes-registry",
+      "runtime_path": "/Users/qingpei/.agents/skills/hyperframes-registry",
+      "source_path": "/Users/qingpei/.agents/skills/hyperframes-registry",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/heygen-com/hyperframes.git",
+        "skill_path": "skills/hyperframes-registry/SKILL.md",
+        "installer_folder_hash": "36c5ff182a62d97203b7af84ace031a5b9ea02d6"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "305be0875cf0833cd417dc1b3f63e990af2e7cf4ad34bda14a13ad43d063d7ea",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/305be0875cf0833cd417dc1b3f63e990af2e7cf4ad34bda14a13ad43d063d7ea.tar.gz",
+      "archive_sha256": "7dad89692964c2bd3fa5e1597755c501b8d8f80990521ae001afb310df0bdc75",
+      "name": "impeccable",
+      "runtime_path": "/Users/qingpei/.agents/skills/impeccable",
+      "source_path": "/Users/qingpei/.agents/skills/impeccable",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/pbakaus/impeccable.git",
+        "skill_path": ".agents/skills/impeccable/SKILL.md",
+        "installer_folder_hash": "5bfd574e6bc344bde0bb7d30bcbf3e0590a877e3"
       },
       "dependencies": []
     },
@@ -398,9 +519,24 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "e8a91a553eaea03bcc5435a9733a4ca80cf1a2eb1159d86b80fec05e4d2fc367",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/e8a91a553eaea03bcc5435a9733a4ca80cf1a2eb1159d86b80fec05e4d2fc367.tar.gz",
-      "archive_sha256": "9e87d79a0037aacefaca6f537fb8c81e611673540c15b29ceb6c40f4df438d7d",
+      "tree_sha256": "bfb2a743d071ee9c6bdce83f81b787bd03196d3010d003809c66274e95f3bf10",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/bfb2a743d071ee9c6bdce83f81b787bd03196d3010d003809c66274e95f3bf10.tar.gz",
+      "archive_sha256": "f27ee357251f1a228b737e6833bcc761e0994761bb0df2f6cedaf3c846263b48",
+      "name": "last30days-cn",
+      "runtime_path": "/Users/qingpei/.agents/skills/last30days-cn",
+      "source_path": "/Users/qingpei/.agents/skills/last30days-cn",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/Jesseovo/last30days-skill-cn.git",
+        "skill_path": "SKILL.md",
+        "installer_folder_hash": "f560345767af3ff89733d2c2b15714eac6a8f436"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "8158a59cc1ee519996e29b3d92d22ecb8823b4e10af7e3044b22835d5f439656",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/8158a59cc1ee519996e29b3d92d22ecb8823b4e10af7e3044b22835d5f439656.tar.gz",
+      "archive_sha256": "25c1df084f1f590ef487d01cdd25bac0ac76a7d998cdbc1a6664dad80916bfa4",
       "name": "markdown-report-pdf",
       "runtime_path": "/Users/qingpei/.agents/skills/markdown-report-pdf",
       "source_path": "/Users/qingpei/.local/share/agent-skills/personal/skills/markdown-report-pdf",
@@ -409,6 +545,21 @@
         "repository": "https://github.com/edwardtoday/agent-skills-private.git",
         "ref": "main",
         "subdir": "skills/markdown-report-pdf"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "002476fa6870a2119a29361f2e18c50ad0518af404867f92f23e037457f004e0",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/002476fa6870a2119a29361f2e18c50ad0518af404867f92f23e037457f004e0.tar.gz",
+      "archive_sha256": "370e2a9a7dfc0bd4ab003ac2f1e08266daabb64f60f0a92c9c2827ed42622c88",
+      "name": "media-use",
+      "runtime_path": "/Users/qingpei/.agents/skills/media-use",
+      "source_path": "/Users/qingpei/.agents/skills/media-use",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/heygen-com/hyperframes.git",
+        "skill_path": "skills/media-use/SKILL.md",
+        "installer_folder_hash": "7ae801ff44970fb2ca1d5f94f0f380120ffbeffb"
       },
       "dependencies": []
     },
@@ -484,9 +635,9 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "2cd5917a2ccad16065809a29f70cda1e69c4b1478c51d894db28f58d79c7e564",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/2cd5917a2ccad16065809a29f70cda1e69c4b1478c51d894db28f58d79c7e564.tar.gz",
-      "archive_sha256": "6d69cacfdecbc039f084422560cedf775d6e9be88b75d7afaa720d1277df8f33",
+      "tree_sha256": "bef8b7c9f4c34dec08c3332d4c7fa3741523604e3e46c18602102d7ea7cd7231",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/bef8b7c9f4c34dec08c3332d4c7fa3741523604e3e46c18602102d7ea7cd7231.tar.gz",
+      "archive_sha256": "23a8294539b59be1e1d4bdada07158a43077aeb4fe2323114b5d788d4d795c21",
       "name": "ppt-master",
       "runtime_path": "/Users/qingpei/.agents/skills/ppt-master",
       "source_path": "/Users/qingpei/.local/share/agent-skills/sources/hugohe3/ppt-master/skills/ppt-master",
@@ -551,9 +702,9 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "fc9be24ca371c36603d706c2062309ec09388a557d7bc088bfa824adce684c91",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/fc9be24ca371c36603d706c2062309ec09388a557d7bc088bfa824adce684c91.tar.gz",
-      "archive_sha256": "88fccd748ed51dd2506c55bdc4a20fa727757250164a27227ec3575bb2e9db69",
+      "tree_sha256": "d45adb7c49091e2e81e4b78d1ebafd9ec3215b126da5985ba6083cc7e619282b",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/d45adb7c49091e2e81e4b78d1ebafd9ec3215b126da5985ba6083cc7e619282b.tar.gz",
+      "archive_sha256": "8037578ce5c7857a156e45e77940e71ce759b80e6bb4720246cc49096160bcf5",
       "name": "remotion-best-practices",
       "runtime_path": "/Users/qingpei/.agents/skills/remotion-best-practices",
       "source_path": "/Users/qingpei/.agents/skills/remotion-best-practices",
@@ -593,9 +744,9 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "8f6fb65cfff955ca1c80248fd4bd0b21c16448fa010a81fa8a48ab5bd88b78ec",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/8f6fb65cfff955ca1c80248fd4bd0b21c16448fa010a81fa8a48ab5bd88b78ec.tar.gz",
-      "archive_sha256": "1d9dc25528bb277c5f8948875f79887de49c8ee990bf21e88d58f478250eddc4",
+      "tree_sha256": "d4e661feacb230cfaa6a4589add5f974c518aa6fa432e149571945d846843ed1",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/d4e661feacb230cfaa6a4589add5f974c518aa6fa432e149571945d846843ed1.tar.gz",
+      "archive_sha256": "dbaa37bb51cda64f0542564c8f1433931a3246a6f270051b1ed4d39d51e31835",
       "name": "research",
       "runtime_path": "/Users/qingpei/.agents/skills/research",
       "source_path": "/Users/qingpei/.local/share/agent-skills/personal/skills/research",
@@ -655,6 +806,21 @@
       "dependencies": []
     },
     {
+      "tree_sha256": "6cd9f56c42cbadcb6e1468479fa945b3bde2e6d2467c61849f307605781d33ae",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/6cd9f56c42cbadcb6e1468479fa945b3bde2e6d2467c61849f307605781d33ae.tar.gz",
+      "archive_sha256": "dfbb132fe98bbd3200ca87b802268013e1f73ff75d174a979fe4708b9ab5d876",
+      "name": "shadcn-ui",
+      "runtime_path": "/Users/qingpei/.agents/skills/shadcn-ui",
+      "source_path": "/Users/qingpei/.agents/skills/shadcn-ui",
+      "origin": {
+        "kind": "installer",
+        "repository": "https://github.com/google-labs-code/stitch-skills.git",
+        "skill_path": "plugins/stitch-build/skills/shadcn-ui/SKILL.md",
+        "installer_folder_hash": "20aa0b052a349837c8386694a2c8464f5e086089"
+      },
+      "dependencies": []
+    },
+    {
       "tree_sha256": "9a85291c8f068923dd213ebd7776038ea2bcca44809af40846e4e855840c2b8c",
       "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/9a85291c8f068923dd213ebd7776038ea2bcca44809af40846e4e855840c2b8c.tar.gz",
       "archive_sha256": "f35e9aae54f46bbb4d77959fa2b93b9df735c4b06af27e63dc6d15444a5ae433",
@@ -664,6 +830,22 @@
       "origin": {
         "kind": "unrecorded",
         "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "4fdd89a05ce241414a2db0d3156df884f8858ed122a6207fb359324b0de1c5b2",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/4fdd89a05ce241414a2db0d3156df884f8858ed122a6207fb359324b0de1c5b2.tar.gz",
+      "archive_sha256": "d1d56c0e3dd54c4f012d2a96b2a769d98192bfdaaaed28279fcc3f95d56f8619",
+      "name": "stageshow",
+      "runtime_path": "/Users/qingpei/.agents/skills/stageshow",
+      "source_path": "/Users/qingpei/.local/share/agent-skills/sources/benjitaylor-skills/stageshow",
+      "origin": {
+        "kind": "git",
+        "repository": "https://github.com/benjitaylor/skills.git",
+        "revision": "299140fafd08df55a9c234e610c3f64af3f45531",
+        "subdir": "stageshow",
+        "note": "Current snapshot may include reviewed local overrides; do not overwrite from upstream."
       },
       "dependencies": []
     },
@@ -711,19 +893,6 @@
         "revision": "2ab958093e83e0ec752e6c1c5932da465bf23e0c",
         "subdir": "skills/productivity/teach",
         "note": "Current snapshot may include reviewed local overrides; do not overwrite from upstream."
-      },
-      "dependencies": []
-    },
-    {
-      "tree_sha256": "347ef8aa3309454df0b940cf86e1173dcbaf5e33a1d16e386ca2165f1509247e",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/347ef8aa3309454df0b940cf86e1173dcbaf5e33a1d16e386ca2165f1509247e.tar.gz",
-      "archive_sha256": "e3bcdc2b9e201fde06d5d93e3bd521a5c9dfdc09564070a9c690a9e83986c2c8",
-      "name": "theme-factory",
-      "runtime_path": "/Users/qingpei/.agents/skills/theme-factory",
-      "source_path": "/Users/qingpei/.agents/skills/theme-factory",
-      "origin": {
-        "kind": "unrecorded",
-        "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
       },
       "dependencies": []
     },
@@ -788,6 +957,22 @@
       "dependencies": []
     },
     {
+      "tree_sha256": "0dff37acc97b7179147f0d674aed1c043dfecd25303111f9a89eba15c4ee18a5",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/0dff37acc97b7179147f0d674aed1c043dfecd25303111f9a89eba15c4ee18a5.tar.gz",
+      "archive_sha256": "13a0c03b8d4e397572d622b3664aca37242117344df61cb4444c95bdc662252b",
+      "name": "typst",
+      "runtime_path": "/Users/qingpei/.agents/skills/typst",
+      "source_path": "/Users/qingpei/.local/share/agent-skills/sources/claude-skill-typst/skills/typst",
+      "origin": {
+        "kind": "git",
+        "repository": "https://github.com/lucifer1004/claude-skill-typst.git",
+        "revision": "7b68017186e079f6c95933f08418e8164582ff3f",
+        "subdir": "skills/typst",
+        "note": "Current snapshot may include reviewed local overrides; do not overwrite from upstream."
+      },
+      "dependencies": []
+    },
+    {
       "tree_sha256": "32f36a791fa75915b3660517ccce59775a8bba1248f5794062264ace502eb871",
       "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/32f36a791fa75915b3660517ccce59775a8bba1248f5794062264ace502eb871.tar.gz",
       "archive_sha256": "15a2a3dfb2393314109049a5b2e88a4970eb037ee72c61b91846ac5e4e8d28b0",
@@ -803,6 +988,19 @@
       "dependencies": []
     },
     {
+      "tree_sha256": "51783dbabc02ebe7d22e03075a48eaacd2e365c531d0d1befcf19952c698c910",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/51783dbabc02ebe7d22e03075a48eaacd2e365c531d0d1befcf19952c698c910.tar.gz",
+      "archive_sha256": "e988bd078d65d78400b15fc92b021fc0e8bc6d3e176b2cb7f0d70f0e7bcf5a63",
+      "name": "video-generation-workflows",
+      "runtime_path": "/Users/qingpei/.agents/skills/video-generation-workflows",
+      "source_path": "/Users/qingpei/.agents/skills/video-generation-workflows",
+      "origin": {
+        "kind": "unrecorded",
+        "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
+      },
+      "dependencies": []
+    },
+    {
       "tree_sha256": "9f592e0682b573debf053b12c6c000e57afd890d7398f2f487facae93cbf5144",
       "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/9f592e0682b573debf053b12c6c000e57afd890d7398f2f487facae93cbf5144.tar.gz",
       "archive_sha256": "182cfaf24ef14f800854ca05cefbaff3ee730b0243935c23a87f5a3b61d582b8",
@@ -814,6 +1012,22 @@
         "repository": "https://github.com/edwardtoday/agent-skills-private.git",
         "ref": "main",
         "subdir": "skills/video-production-orchestrator"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "9583f656c76fb604ac835f365b42092a1665903f4f34d796bbae1cccfdfb0a8b",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/9583f656c76fb604ac835f365b42092a1665903f4f34d796bbae1cccfdfb0a8b.tar.gz",
+      "archive_sha256": "7c07f3869a1a7c043d6f4de33a545d420eb252a2e8d93a59978d3f278c4186c7",
+      "name": "video-shotcraft",
+      "runtime_path": "/Users/qingpei/.agents/skills/video-shotcraft",
+      "source_path": "/Users/qingpei/.agents/skills/video-shotcraft",
+      "origin": {
+        "kind": "git",
+        "repository": "https://github.com/Vincentwei1021/video-shotcraft.git",
+        "revision": "4f1fa2d735fae349f40500d9b77d4d478cc56609",
+        "subdir": ".",
+        "note": "Current snapshot may include reviewed local overrides; do not overwrite from upstream."
       },
       "dependencies": []
     },
@@ -910,12 +1124,38 @@
       "dependencies": []
     },
     {
+      "tree_sha256": "9de2f1262a62c230d6ee894c3b60ac0b463cc34407c4663ae225d1e0ce9db101",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/9de2f1262a62c230d6ee894c3b60ac0b463cc34407c4663ae225d1e0ce9db101.tar.gz",
+      "archive_sha256": "87f77dc3e937a1a14ccaf5c09fc643e0630cfdbf338f2490025c01393f7c8e1c",
+      "name": "canvas-design",
+      "runtime_path": "/Users/qingpei/.codex/skills/canvas-design",
+      "source_path": "/Users/qingpei/git/dotfiles/codex/skills/canvas-design",
+      "origin": {
+        "kind": "unrecorded",
+        "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
+      },
+      "dependencies": []
+    },
+    {
       "tree_sha256": "f008552b6fb42bfc73450294ba66ab60d65bf2529b934c1341a4a4c0c134bf49",
       "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/f008552b6fb42bfc73450294ba66ab60d65bf2529b934c1341a4a4c0c134bf49.tar.gz",
       "archive_sha256": "dbdae275d7ef555ef550f963ddfd8a56330e69d7ee48533bdecc9070ff811136",
       "name": "edit-video-with-evidence",
       "runtime_path": "/Users/qingpei/.codex/skills/edit-video-with-evidence",
       "source_path": "/Users/qingpei/git/dotfiles/codex/skills/edit-video-with-evidence",
+      "origin": {
+        "kind": "unrecorded",
+        "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "bac0ad84db1a782e633ed7ca4a9fc2a573cdd2b62e02ee8c170542a1ff0c1379",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/bac0ad84db1a782e633ed7ca4a9fc2a573cdd2b62e02ee8c170542a1ff0c1379.tar.gz",
+      "archive_sha256": "d523305557fbb1fe4a2c3ef1828b3aab3ae64de443ca28333482ce4926e21b6f",
+      "name": "frontend-design",
+      "runtime_path": "/Users/qingpei/.codex/skills/frontend-design",
+      "source_path": "/Users/qingpei/git/dotfiles/codex/skills/frontend-design",
       "origin": {
         "kind": "unrecorded",
         "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
@@ -936,9 +1176,9 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "6a0c8dc35bdea8ccee4f0aea9389d3df577e26cabc59d157e4a74be7fad4bec0",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/6a0c8dc35bdea8ccee4f0aea9389d3df577e26cabc59d157e4a74be7fad4bec0.tar.gz",
-      "archive_sha256": "76348ad5ac698167832fafbb80675de279dac739fcde6cf341e813751a957371",
+      "tree_sha256": "6958bbd93ced423e55f6a98994f894d4ed34c912863bdf7d0c38909612b93528",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/6958bbd93ced423e55f6a98994f894d4ed34c912863bdf7d0c38909612b93528.tar.gz",
+      "archive_sha256": "2119a2d807a3adf63e5ec53a2454ba9d6892828ae19ff64ba54ca172d8aa09f8",
       "name": "goal-prompt",
       "runtime_path": "/Users/qingpei/.codex/skills/goal-prompt",
       "source_path": "/Users/qingpei/git/dotfiles/codex/skills/goal-prompt",
@@ -949,9 +1189,9 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "59fb5b4032ca0e3f9dbad8f49fd024f876a5384cec9d2ed7dc60ad4c2bcd12fb",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/59fb5b4032ca0e3f9dbad8f49fd024f876a5384cec9d2ed7dc60ad4c2bcd12fb.tar.gz",
-      "archive_sha256": "0b86a77340e5f9633b67911660b749fbe0b086129c37aadb6e71aa31b5780f00",
+      "tree_sha256": "78f7ca9cb9c3922acf99757007d2328ed9f9e6df6179de0041bdeb26cb43e77e",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/78f7ca9cb9c3922acf99757007d2328ed9f9e6df6179de0041bdeb26cb43e77e.tar.gz",
+      "archive_sha256": "4fc7ca3e154ea23745e7f8089402733c8ac633b0be436890de3b030f01bebfef",
       "name": "miniflux-reading-secretary",
       "runtime_path": "/Users/qingpei/.codex/skills/miniflux-reading-secretary",
       "source_path": "/Users/qingpei/.local/share/agent-skills/personal/skills/miniflux-reading-secretary",
@@ -990,9 +1230,9 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "2cd5917a2ccad16065809a29f70cda1e69c4b1478c51d894db28f58d79c7e564",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/2cd5917a2ccad16065809a29f70cda1e69c4b1478c51d894db28f58d79c7e564.tar.gz",
-      "archive_sha256": "6d69cacfdecbc039f084422560cedf775d6e9be88b75d7afaa720d1277df8f33",
+      "tree_sha256": "bef8b7c9f4c34dec08c3332d4c7fa3741523604e3e46c18602102d7ea7cd7231",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/bef8b7c9f4c34dec08c3332d4c7fa3741523604e3e46c18602102d7ea7cd7231.tar.gz",
+      "archive_sha256": "23a8294539b59be1e1d4bdada07158a43077aeb4fe2323114b5d788d4d795c21",
       "name": "ppt-master",
       "runtime_path": "/Users/qingpei/.codex/skills/ppt-master",
       "source_path": "/Users/qingpei/.local/share/agent-skills/sources/hugohe3/ppt-master/skills/ppt-master",
@@ -1081,7 +1321,20 @@
         "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
       },
       "dependencies": []
+    },
+    {
+      "tree_sha256": "138c28d95deab74ac12885d03601c6fd02953ea23ec4d25ed263135b6802a940",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/138c28d95deab74ac12885d03601c6fd02953ea23ec4d25ed263135b6802a940.tar.gz",
+      "archive_sha256": "721f3a4ddbfee030b99b5ec26e846988562ee773c59eb3313acf6d6fe9c503e1",
+      "name": "ui-ux-pro-max",
+      "runtime_path": "/Users/qingpei/.codex/skills/ui-ux-pro-max",
+      "source_path": "/Users/qingpei/git/dotfiles/codex/skills/ui-ux-pro-max",
+      "origin": {
+        "kind": "unrecorded",
+        "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
+      },
+      "dependencies": []
     }
   ],
-  "updated_at": "2026-10-14T04:34:19Z"
+  "updated_at": "2026-12-07T03:15:45Z"
 }
