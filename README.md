@@ -5,7 +5,7 @@
 - `AGENTS.md` 只保留跨项目、长期稳定且会改变执行结果的用户偏好，安装脚本会将它软链接为 `~/.AGENTS.md`，`~/.codex/AGENTS.md` 等入口文件统一指向同一份基线。
 - 专题工作流放在 `~/.agents/skills` 管理的全局 user skills，项目特例放项目级 `AGENTS.md`；`AGENTS.d/` 仅保留不参与自动发现的人工参考资料。
 - 技术指南存放于 `docs/tech-guides/`，默认优先读取本地文件；仅在需要跨仓库引用或外部访问时，再使用对应的 Raw 链接。
-- `~/.codex/tmp` 只承载跨轮次、跨重启仍需恢复的临时制品；模型优先复用 T7 Git 仓库和共享 Node/Python 环境。`codex-tmp inspect [task]` 只扫描 tmp，并从其中 Git 工作区的脱敏 remote 推导 T7 canonical 迁移目标，不遍历 T7；`codex-tmp recommend [task]` 生成绑定 owner session 的建议包，`codex-tmp clean <recommendation-id>` 只执行已记录且重新验证通过的清理建议。旧的 lifecycle、quarantine 和 restore 命令继续作为兼容与回滚能力，不再是创建临时文件的强制入口。
+- `~/.codex/tmp` 的定时清理、隔离恢复和例外保留见 [临时目录保留策略](docs/codex-tmp-retention.md)；普通任务无需手工登记生命周期。源码、正式产物与共享依赖使用各自规范目录。
 
 ## Installation
 
@@ -42,6 +42,10 @@ If a target dot-directory already exists as a real directory instead of a symlin
 Run `agents-skills-snapshot --skill NAME` only after reviewing and validating your own authorized skill change. Preserve unrelated concurrent drift for its owning task; do not rebaseline it just to make the audit pass. `--all` explicitly records every currently installed personal skill. Snapshot archives live under `~/.local/share/agent-skills/snapshots/`; include that directory with the catalog in configuration backups and host migrations. The catalog alone does not contain the skill bytes. Recording a snapshot verifies content fidelity, not upstream trust or behavioral quality.
 
 With a runtime catalog present, restore recreates missing skills from verified archives and refuses to overwrite existing drift or broken links. It does not fetch or switch source repositories. Without a catalog, the earlier pinned-source restore remains available; dirty source checkouts are preserved, and `--adopt` replaces only identical real directories after backup. `./install.rb` invokes this same restore entrypoint.
+
+The reviewed local cleanup on 2026-11-30 excludes `handoff` from both restore sources and the runtime catalog. Nine duplicate `huashu-nuwa/examples/` entrypoints are retained as `SKILL.example.md` reference files; the standalone skills remain active. `last30days-cn` keeps one installable runtime with its original UI and plugin metadata; the full source package is stored outside discovery roots. Preserve these choices when updating from upstream so duplicate entrypoints are not reintroduced. Recovery files and discovery evidence are in `~/.local/share/agent-skills/cleanup-20261130/`.
+
+`goal-prompt` now drafts complete requests directly and preserves explicit acceptance and review requirements without adding fixed reviewer counts, progress formats, or commit gates. Its long-task references are loaded only when continuity is needed. Refresh only the affected skills' snapshots after an authorized update.
 
 ### Codex configuration checks
 

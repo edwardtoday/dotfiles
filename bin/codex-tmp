@@ -84,6 +84,11 @@ class Paths:
 
 
 DEFAULT_CONFIG: dict[str, Any] = {
+    "maintenance_mode": "legacy",
+    "idle_days": 30,
+    "output_idle_hours": 24,
+    "retention_batch_size": 40,
+    "retention_run_seconds": 180,
     "lifecycle_mode": "shadow",
     "active_lease_hours": 1,
     "hold_max_days": 30,
@@ -159,6 +164,11 @@ def load_config(paths: Paths) -> dict[str, Any]:
         raise LifecycleError(f"{paths.config} must contain a JSON object")
     merged = dict(DEFAULT_CONFIG)
     merged.update(configured)
+    if merged["maintenance_mode"] not in {"legacy", "retention"}:
+        raise LifecycleError("maintenance_mode must be legacy or retention")
+    for key in ("idle_days", "output_idle_hours", "retention_batch_size", "retention_run_seconds"):
+        if float(merged[key]) <= 0:
+            raise LifecycleError(f"{key} must be positive")
     if merged["lifecycle_mode"] not in LIFECYCLE_MODES:
         raise LifecycleError(
             f"lifecycle_mode must be one of: {', '.join(sorted(LIFECYCLE_MODES))}"
@@ -466,12 +476,16 @@ def stable_volume_identity(task: Path, device: int) -> str:
         if filesystem.returncode != 0 or len(lines) < 2:
             raise LifecycleError(f"cannot resolve filesystem device for {task}")
         device_node = lines[-1].split()[0]
-        result = subprocess.run(
-            ["/usr/sbin/diskutil", "info", "-plist", device_node],
-            capture_output=True,
-            check=False,
-            timeout=5,
-        )
+        for timeout in (5, 15):
+            try:
+                result = subprocess.run(
+                    ["/usr/sbin/diskutil", "info", "-plist", device_node],
+                    capture_output=True, check=False, timeout=timeout,
+                )
+                break
+            except subprocess.TimeoutExpired:
+                if timeout == 15:
+                    raise
         payload = plistlib.loads(result.stdout) if result.returncode == 0 else {}
     except (OSError, plistlib.InvalidFileException, subprocess.TimeoutExpired) as exc:
         raise LifecycleError(f"cannot identify filesystem volume for {task}: {exc}") from exc
@@ -981,7 +995,8 @@ def adopt_unmanaged(
         return adopted
 
 
-def fingerprint(task: Path) -> dict[str, int | str]:
+def fingerprint(task: Path, *, complete: bool = False) -> dict[str, int | str]:
+    complete = complete or bool((load_manifest(task) or {}).get("retention_policy"))
     files = 0
     bytes_total = 0
     newest_ns = 0
@@ -1000,7 +1015,10 @@ def fingerprint(task: Path) -> dict[str, int | str]:
         bytes_total += stat.st_size
         newest_ns = max(newest_ns, stat.st_mtime_ns)
 
-    for base, dirs, names in os.walk(task, followlinks=False):
+    def fail_walk(exc: OSError) -> None:
+        raise exc
+
+    for base, dirs, names in os.walk(task, followlinks=False, onerror=fail_walk):
         traversable: list[str] = []
         for name in sorted(dirs):
             path = Path(base) / name
@@ -1009,25 +1027,27 @@ def fingerprint(task: Path) -> dict[str, int | str]:
                     add_record(b"L", path, os.fsencode(os.readlink(path)), path.lstat())
                 except OSError as exc:
                     raise LifecycleError(f"cannot fingerprint {path}: {exc}") from exc
-            elif name not in {".git", "node_modules", "target", "scratch"}:
+            elif complete or name not in {".git", "node_modules", "target", "scratch"}:
                 traversable.append(name)
         dirs[:] = traversable
         for name in sorted(names):
             path = Path(base) / name
-            if path.name == MANIFEST_NAME:
+            if path == manifest_path(task):
                 continue
             try:
                 if path.is_symlink():
                     add_record(b"L", path, os.fsencode(os.readlink(path)), path.lstat())
                     continue
-                stat = path.stat()
+                file_stat = path.stat()
+                if not stat.S_ISREG(file_stat.st_mode):
+                    raise LifecycleError(f"special file cannot be fingerprinted: {path}")
                 content_digest = hashlib.sha256()
                 with path.open("rb") as handle:
                     while chunk := handle.read(1024 * 1024):
                         content_digest.update(chunk)
             except OSError as exc:
                 raise LifecycleError(f"cannot fingerprint {path}: {exc}") from exc
-            add_record(b"F", path, content_digest.digest(), stat)
+            add_record(b"F", path, content_digest.digest(), file_stat)
     return {
         "files": files,
         "bytes": bytes_total,
@@ -1253,7 +1273,7 @@ def process_blockers(task: Path) -> list[str]:
             continue
         command = fields[1] if len(fields) > 1 else ""
         if pid != os.getpid() and prefix in command:
-            blockers.append(f"running process references task: {line.strip()[:160]}")
+            blockers.append(f"running process references task: PID {pid}")
             break
     lsof = shutil.which("lsof")
     if not lsof:
@@ -1261,19 +1281,38 @@ def process_blockers(task: Path) -> list[str]:
         return blockers
     try:
         result = subprocess.run(
-            [lsof, "-nP", "+D", prefix, "-Fn"],
+            [lsof, "-nP", "-Fn", *(["+D", prefix] if task.is_dir() else ["--", prefix])],
             capture_output=True,
             text=True,
             timeout=60,
             check=False,
         )
-        if result.returncode not in {0, 1} or result.stderr.strip():
+        if result.returncode not in {0, 1} or lsof_relevant_errors(result.stderr, task):
             blockers.append(f"open-file check failed with exit code {result.returncode}")
         elif any(line.startswith("n") and line[1:].startswith(prefix) for line in result.stdout.splitlines()):
             blockers.append("a running process has an open file or cwd inside the task")
     except (OSError, subprocess.SubprocessError) as exc:
         blockers.append(f"open-file check failed: {exc}")
     return blockers
+
+
+def lsof_relevant_errors(stderr: str, task: Path) -> bool:
+    # macOS lsof 会报告无关的离线 Time Machine 挂载；只豁免完整匹配且不相交的挂载警告。
+    remaining = stderr.strip()
+    pattern = re.compile(
+        r"lsof: WARNING: can't stat\(\) smbfs file system (.+)\n"
+        r"\s+Output information may be incomplete\.\n"
+        r'\s+assuming "dev=[^"\n]+" from mount table(?:\n|$)'
+    )
+    while remaining:
+        match = pattern.match(remaining)
+        if not match:
+            return True
+        mount = Path(match.group(1))
+        if not mount.is_absolute() or paths_overlap(mount, task):
+            return True
+        remaining = remaining[match.end():].strip()
+    return False
 
 
 def filesystem_boundary_blockers(task: Path) -> list[str]:
@@ -3039,7 +3078,7 @@ def reproducible_directories(task: Path) -> list[Path]:
         kept: list[str] = []
         for name in dirs:
             path = Path(base) / name
-            if path.is_symlink():
+            if path.is_symlink() or name == ".git":
                 continue
             if name.startswith(".codex-tmp-output-deleting-"):
                 continue
@@ -3355,6 +3394,7 @@ def clean_reproducible_outputs(
     *,
     allow_active_v2: bool = False,
     allow_keep: bool = False,
+    retention: bool = False,
 ) -> dict[str, Any]:
     active_v2 = (
         allow_active_v2
@@ -3362,7 +3402,7 @@ def clean_reproducible_outputs(
         and lifecycle_owner(manifest) == "v2"
     )
     explicitly_selected_keep = allow_keep and manifest.get("status") == "keep"
-    if manifest.get("status") != "complete" and not active_v2 and not explicitly_selected_keep:
+    if manifest.get("status") != "complete" and not active_v2 and not explicitly_selected_keep and not retention:
         raise LifecycleError("automatic reproducible cleanup requires a completed task")
     cleaned: list[dict[str, Any]] = []
     blocked: list[dict[str, str]] = []
@@ -3386,6 +3426,7 @@ def clean_reproducible_outputs(
             )
             continue
         blockers = filesystem_boundary_blockers(candidate)
+        blockers.extend(tracked_output_blockers(candidate))
         blockers.extend(git_blockers(candidate))
         blockers.extend(process_blockers(candidate))
         if blockers:
@@ -3429,6 +3470,28 @@ def clean_reproducible_outputs(
             },
         )
     return {"task": str(task), "cleaned": cleaned, "blocked": blocked}
+
+
+def tracked_output_blockers(candidate: Path) -> list[str]:
+    if ".git" in candidate.parts:
+        return ["Git metadata is not disposable output"]
+    result = subprocess.run(
+        ["git", "-C", str(candidate.parent), "rev-parse", "--show-toplevel"],
+        capture_output=True, text=True, timeout=30, env=git_read_only_environment(),
+    )
+    if result.returncode:
+        if "not a git repository" in result.stderr:
+            return []
+        return ["cannot inspect enclosing Git repository"]
+    root = Path(result.stdout.strip()).resolve()
+    relative = candidate.resolve().relative_to(root).as_posix()
+    tracked = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--", f":(literal){relative}"],
+        capture_output=True, timeout=30, env=git_read_only_environment(),
+    )
+    if tracked.returncode:
+        return ["cannot inspect tracked output files"]
+    return ["candidate contains Git tracked files"] if tracked.stdout else []
 
 
 def command_clean_reproducible(args: argparse.Namespace, paths: Paths) -> dict[str, Any]:
@@ -3788,6 +3851,21 @@ def task_status(paths: Paths, task: Path) -> dict[str, Any]:
 
 
 def command_status(args: argparse.Namespace, paths: Paths) -> dict[str, Any]:
+    if not args.task and load_config(paths).get("maintenance_mode") == "retention":
+        report = load_json(paths.state / "retention.json", {})
+        observations = list(report.get("observations", {}).values())
+        counts: dict[str, int] = {}
+        for item in observations:
+            action = str(item.get("action", "unknown"))
+            counts[action] = counts.get(action, 0) + 1
+        blocked = sorted((item for item in observations if item.get("blockers")),
+                         key=lambda item: int(item.get("allocated_bytes", 0)), reverse=True)
+        return {"mode": "retention", "policy": "idle 30 days; quarantine 7 days",
+                "last_run_at": report.get("last_run", {}).get("at"),
+                "last_progress_at": report.get("last_progress_at"), "cursor": report.get("cursor"),
+                "last_observed_actions": counts, "largest_preserved": blocked[:20],
+                "allocated_bytes": {"tmp": allocated_bytes(paths.root), "quarantine": allocated_bytes(paths.quarantine)},
+                "report": str(paths.state / "retention.json")}
     if args.task:
         return task_status(paths, resolve_task(paths, args.task))
     tasks = [task_status(paths, task) for task in iter_tasks(paths)]
@@ -3849,7 +3927,7 @@ def finish_transition(location: Path, manifest: dict[str, Any]) -> None:
     kind = transition.get("kind")
     if kind == "quarantine":
         manifest["status"] = "quarantined"
-        manifest["original_path"] = transition["source"]
+        manifest["original_path"] = manifest.get("retention_original_file", transition["source"])
         manifest["quarantined_at"] = transition["started_at"]
         manifest["quarantine_id"] = location.name
     elif kind == "restore":
@@ -4143,6 +4221,18 @@ def restore_quarantine_entry(paths: Paths, source: Path, manifest: dict[str, Any
     if destination.exists() or destination.parent.resolve() != paths.root.resolve():
         raise LifecycleError(f"cannot restore to original path: {destination}")
     require_writer(paths, source, manifest, lifecycle_owner(manifest))
+    if manifest.get("retention_original_file"):
+        payload = source / "payload"
+        if set(item.name for item in source.iterdir()) != {"payload", MANIFEST_NAME} or not payload.is_file() or payload.is_symlink():
+            raise LifecycleError("file quarantine envelope changed")
+        info = payload.stat()
+        manifest["file_restore"] = {"device": info.st_dev, "inode": info.st_ino}
+        write_manifest(source, manifest)
+        os.link(payload, destination, follow_symlinks=False)
+        os.utime(destination, None)
+        finish_file_restore(source, manifest)
+        append_history(paths, {"action": "restore-file", "task": str(destination)})
+        return destination
     move_with_transition(paths, source, destination, manifest, "restore")
     append_history(paths, {"action": "restore", "source": str(source), "task": str(destination)})
     return destination
@@ -4736,7 +4826,308 @@ def clean_completed_task_outputs(
     return cleaned
 
 
+def latest_content_time(path: Path) -> float:
+    newest = path.lstat().st_mtime
+
+    def fail(exc: OSError) -> None:
+        raise exc
+
+    if path.is_dir():
+        for base, dirs, names in os.walk(path, followlinks=False, onerror=fail):
+            for name in [*dirs, *names]:
+                if name == MANIFEST_NAME:
+                    continue
+                child = Path(base) / name
+                newest = max(newest, child.lstat().st_mtime)
+    return newest
+
+
+def retention_activity_blockers(paths: Paths, task: Path, manifest: dict[str, Any]) -> list[str]:
+    lease = effective_lease_expiry(manifest)
+    if lease and lease > utc_now():
+        return ["active task lease"]
+    restored = parse_time(manifest.get("restored_at"))
+    if restored and utc_now() - restored < dt.timedelta(days=30):
+        return ["recently restored task"]
+    sessions = load_sessions(paths)
+    for owner in task_session_ids(paths, task, manifest):
+        seen = parse_time((sessions.get(owner) or {}).get("last_seen"))
+        if seen and utc_now() - seen < dt.timedelta(hours=24):
+            return ["recent owner session activity"]
+    return process_blockers(task)
+
+
+def retention_task(
+    paths: Paths, config: dict[str, Any], task: Path, *, dry_run: bool
+) -> dict[str, Any]:
+    result: dict[str, Any] = {"path": str(task), "at": iso(), "action": "preserve", "blockers": []}
+    with task_lock(paths, task.name, blocking=False) as acquired:
+        if not acquired:
+            return {**result, "blockers": ["task is busy"]}
+        if task.is_symlink() or task.resolve().parent != paths.root.resolve():
+            return {**result, "blockers": ["not a direct task directory"]}
+        if task.is_file():
+            return retention_file(paths, config, task, dry_run=dry_run)
+        if not task.is_dir():
+            return {**result, "blockers": ["special filesystem entry"]}
+        initial = task.stat()
+        manifest = load_manifest(task) or {}
+        newest = latest_content_time(task)
+        result["idle_days"] = max(0, (utc_now().timestamp() - newest) / 86400)
+        result["allocated_bytes"] = allocated_bytes(task)
+        hold = active_hold(manifest)
+        if hold:
+            return {**result, "blockers": [f"hold active until {hold['expires_at']}"]}
+        if result["idle_days"] * 24 < float(config["output_idle_hours"]):
+            return {**result, "blockers": ["recent filesystem activity"]}
+        blockers = retention_activity_blockers(paths, task, manifest)
+        if blockers:
+            return {**result, "blockers": blockers}
+        if manifest and not dry_run:
+            require_writer(paths, task, manifest, lifecycle_owner(manifest))
+        outputs = reproducible_directories(task)
+        if not dry_run and outputs:
+            result["outputs"] = clean_reproducible_outputs(paths, task, manifest, retention=True)
+            if result["outputs"]["cleaned"]:
+                return {**result, "action": "outputs-cleaned"}
+        elif outputs:
+            result["output_candidates"] = [str(item) for item in outputs]
+        if latest_content_time(task) != newest:
+            return {**result, "blockers": ["task changed during inspection"]}
+        if result["idle_days"] < float(config["idle_days"]):
+            return {**result, "blockers": ["within idle retention period"]}
+        if manifest.get("compaction") or manifest.get("transition"):
+            return {**result, "blockers": ["existing recovery transaction requires legacy repair"]}
+        blockers = filesystem_boundary_blockers(task)
+        blockers.extend(git_blockers(task))
+        blockers.extend(tracked_output_blockers(task))
+        blockers.extend(recovery_path_blockers(paths, manifest.get("required_paths", [])))
+        if blockers:
+            return {**result, "blockers": blockers}
+        if dry_run:
+            return {**result, "action": "quarantine"}
+        # 内容年龄只给出候选；最终移动前重新核对活性、内容和根目录身份。
+        before = fingerprint(task, complete=True)
+        blockers = retention_activity_blockers(paths, task, manifest)
+        if blockers:
+            return {**result, "blockers": blockers}
+        current = task.lstat()
+        if stat.S_ISLNK(current.st_mode) or (current.st_dev, current.st_ino) != (initial.st_dev, initial.st_ino):
+            return {**result, "blockers": ["task identity changed"]}
+        if before != fingerprint(task, complete=True) or latest_content_time(task) != newest:
+            return {**result, "blockers": ["task changed during inspection"]}
+        if not manifest:
+            manifest = new_manifest(task, owner="legacy")
+            write_manifest(task, manifest)
+            write_ownership_record(paths, task, manifest)
+        manifest["retention_policy"] = "idle-30d-quarantine-7d"
+        manifest["retention_previous_status"] = manifest.get("status")
+        manifest["status"] = "complete"
+        manifest["completed_at"] = iso()
+        write_manifest(task, manifest)
+        manifest["fingerprint"] = fingerprint(task)
+        write_manifest(task, manifest)
+        destination = quarantine_task(paths, task, manifest)
+        return {**result, "action": "quarantined", "destination": str(destination)}
+
+
+def retention_file(paths: Paths, config: dict[str, Any], task: Path, *, dry_run: bool) -> dict[str, Any]:
+    original = task.lstat()
+    days = max(0, (utc_now().timestamp() - original.st_mtime) / 86400)
+    result: dict[str, Any] = {"path": str(task), "at": iso(), "idle_days": days,
+                              "allocated_bytes": original.st_blocks * 512,
+                              "action": "preserve", "blockers": []}
+    if days < float(config["idle_days"]):
+        return {**result, "blockers": ["within idle retention period"]}
+    blockers = process_blockers(task) + tracked_output_blockers(task)
+    if blockers:
+        return {**result, "blockers": blockers}
+    if dry_run:
+        return {**result, "action": "quarantine"}
+    stage = paths.root / f".retention-file-{secrets.token_hex(12)}"
+    stage.mkdir(mode=0o700)
+    atomic_json(stage / "staging.json", {"original": str(task), "device": original.st_dev, "inode": original.st_ino})
+    try:
+        if stat_identity(task.lstat()) != stat_identity(original):
+            raise LifecycleError("file changed during inspection")
+        os.rename(task, stage / "payload")
+        if rename_stable_identity((stage / "payload").lstat()) != rename_stable_identity(original):
+            raise LifecycleError("file identity changed during quarantine")
+        if process_blockers(stage):
+            raise LifecycleError("file became active during quarantine")
+        manifest = new_manifest(stage, owner="legacy")
+        manifest.update({"name": task.name, "status": "complete", "completed_at": iso(),
+                         "retention_policy": "idle-30d-quarantine-7d",
+                         "retention_original_file": str(task), "fingerprint": fingerprint(stage)})
+        write_manifest(stage, manifest)
+        write_ownership_record(paths, stage, manifest)
+        (stage / "staging.json").unlink()
+        manifest["fingerprint"] = fingerprint(stage)
+        write_manifest(stage, manifest)
+        destination = quarantine_task(paths, stage, manifest)
+    except (OSError, LifecycleError):
+        if (stage / "payload").exists() and not task.exists():
+            os.rename(stage / "payload", task)
+        if stage.exists() and not list(stage.iterdir()):
+            stage.rmdir()
+        raise
+    return {**result, "action": "quarantined", "destination": str(destination)}
+
+
+def finish_file_restore(source: Path, manifest: dict[str, Any]) -> None:
+    expected = manifest["file_restore"]
+    destination = Path(manifest["retention_original_file"])
+    actual = destination.lstat()
+    if not stat.S_ISREG(actual.st_mode) or (actual.st_dev, actual.st_ino) != (expected["device"], expected["inode"]):
+        raise LifecycleError("restored file identity differs; preserving envelope")
+    payload = source / "payload"
+    if payload.exists():
+        if payload.is_symlink() or (payload.stat().st_dev, payload.stat().st_ino) != (actual.st_dev, actual.st_ino):
+            raise LifecycleError("restore payload identity differs")
+        payload.unlink()
+    if set(p.name for p in source.iterdir()) != {MANIFEST_NAME}:
+        raise LifecycleError("unexpected files in restore envelope")
+    manifest_path(source).unlink()
+    source.rmdir()
+
+
+def reconcile_retention_files(paths: Paths) -> list[dict[str, str]]:
+    results: list[dict[str, str]] = []
+    for stage in sorted(paths.root.glob(".retention-file-*")):
+        if stage.is_symlink() or not stage.is_dir():
+            continue
+        journal = load_json(stage / "staging.json", None)
+        manifest = load_manifest(stage) or {}
+        original = (journal or {}).get("original") or manifest.get("retention_original_file")
+        if not original:
+            results.append({"path": str(stage), "blocker": "file staging lacks recovery journal"})
+            continue
+        destination = Path(original)
+        if destination.parent.resolve() != paths.root.resolve():
+            raise LifecycleError("invalid file staging recovery destination")
+        with task_lock(paths, destination.name):
+            payload = stage / "payload"
+            if payload.exists():
+                expected = journal or {"device": payload.stat().st_dev, "inode": payload.stat().st_ino}
+                actual = payload.lstat()
+                if not stat.S_ISREG(actual.st_mode) or (actual.st_dev, actual.st_ino) != (expected["device"], expected["inode"]):
+                    results.append({"path": str(stage), "blocker": "staged payload identity changed"})
+                    continue
+                if not destination.exists():
+                    os.link(payload, destination, follow_symlinks=False)
+                if destination.is_symlink() or destination.stat().st_ino != actual.st_ino or destination.stat().st_dev != actual.st_dev:
+                    results.append({"path": str(stage), "blocker": "original file path occupied"})
+                    continue
+                payload.unlink()
+            if not destination.exists():
+                results.append({"path": str(stage), "blocker": "staging source and payload missing"})
+                continue
+            remaining = {p.name for p in stage.iterdir()}
+            if not remaining.issubset({"staging.json", MANIFEST_NAME}):
+                results.append({"path": str(stage), "blocker": "unexpected staging contents"})
+                continue
+            for name in remaining:
+                (stage / name).unlink()
+            stage.rmdir()
+            results.append({"path": str(destination), "action": "recovered-file-staging"})
+    for entry in paths.quarantine.iterdir():
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        manifest = load_manifest(entry) or {}
+        if manifest.get("file_restore"):
+            with task_lock(paths, str(manifest["name"])):
+                destination = Path(manifest["retention_original_file"])
+                if destination.parent.resolve() != paths.root.resolve():
+                    raise LifecycleError("invalid file restore destination")
+                if not destination.exists():
+                    os.link(entry / "payload", destination, follow_symlinks=False)
+                    os.utime(destination, None)
+                finish_file_restore(entry, manifest)
+                results.append({"path": str(destination), "action": "finished-file-restore"})
+    return results
+
+
+def command_retention(
+    paths: Paths, config: dict[str, Any], *, dry_run: bool = False
+) -> dict[str, Any]:
+    with dispatcher_lock(paths) as acquired:
+        if not acquired:
+            return {"skipped": "another dispatcher is running"}
+        started = time.monotonic()
+        version = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        state_path = paths.state / "retention.json"
+        previous = load_json(state_path, {})
+        cursor = str(previous.get("cursor", ""))
+        tasks = sorted((p for p in paths.root.iterdir() if not p.name.startswith(".") and not p.is_symlink()), key=lambda p: p.name)
+        tasks = [t for t in tasks if t.name > cursor] + [t for t in tasks if t.name <= cursor]
+        results: list[dict[str, Any]] = []
+        if not dry_run:
+            with lifecycle_lock(paths):
+                backfill_ownership_records(paths)
+                reconcile_transitions(paths)
+                drain_pending_hooks(paths, config)
+                results.extend(reconcile_retention_files(paths))
+        for task in tasks[:int(config["retention_batch_size"])]:
+            if results and time.monotonic() - started >= float(config["retention_run_seconds"]):
+                break
+            try:
+                item = retention_task(paths, config, task, dry_run=dry_run)
+            except (LifecycleError, OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+                item = {"path": str(task), "at": iso(), "action": "preserve", "blockers": [str(exc)]}
+            results.append(item)
+            cursor = task.name
+            if not dry_run:
+                previous.setdefault("observations", {})[task.name] = item
+                previous.update({"cursor": cursor, "last_progress_at": iso()})
+                atomic_json(state_path, previous)
+        # 只清除此策略隔离的对象；不接管旧恢复包或历史隔离事务。
+        purged: list[dict[str, str]] = []
+        purge_started = time.monotonic()
+        entries = sorted(paths.quarantine.iterdir())
+        purge_cursor = str(previous.get("purge_cursor", ""))
+        entries = [p for p in entries if p.name > purge_cursor] + [p for p in entries if p.name <= purge_cursor]
+        for entry in entries:
+            if time.monotonic() - purge_started >= float(config["retention_run_seconds"]):
+                break
+            if not dry_run:
+                previous["purge_cursor"] = entry.name
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            try:
+                manifest = load_manifest(entry)
+                if not manifest or not manifest.get("retention_policy"):
+                    continue
+                if not dry_run:
+                    drain_pending_hooks(paths, config)
+                with hook_ingress_fence(paths) as quiet:
+                    if not quiet:
+                        continue
+                    with task_lock(paths, str(manifest["name"]), blocking=False) as locked:
+                        if not locked:
+                            continue
+                        manifest = load_manifest(entry)
+                        if not manifest:
+                            continue
+                        policy = {**config, "quarantine_days": 7, "purge_pending_hours": 0}
+                        candidate = purge_quarantine_entry(paths, policy, entry, manifest, dry_run)
+                        if candidate:
+                            purged.append(candidate)
+            except (LifecycleError, OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+                results.append({"path": str(entry), "at": iso(), "action": "preserve", "blockers": [str(exc)]})
+            if len(purged) >= int(config["max_purge_per_run"]):
+                break
+        result = {"mode": "retention", "at": iso(), "dry_run": dry_run, "script_sha256": version, "pid": os.getpid(),
+                  "cursor": cursor, "checked": results, "purged": purged,
+                  "elapsed_seconds": round(time.monotonic() - started, 2)}
+        if not dry_run:
+            previous["last_run"] = result
+            atomic_json(state_path, previous)
+        return result
+
+
 def command_maintenance(paths: Paths, config: dict[str, Any]) -> dict[str, Any]:
+    if config.get("maintenance_mode") == "retention":
+        return command_retention(paths, config)
     with dispatcher_lock(paths) as acquired:
         if not acquired:
             return {"skipped": "another dispatcher is running"}
@@ -4846,6 +5237,7 @@ def build_parser() -> argparse.ArgumentParser:
     hold.add_argument("--clear", action="store_true")
     maintenance = sub.add_parser("maintenance", help="adopt new tasks and run a throttled sweep")
     maintenance.add_argument("--quiet", action="store_true")
+    maintenance.add_argument("--dry-run", action="store_true")
     restore = sub.add_parser("restore", help="restore one quarantined task by id or task name")
     restore.add_argument("value")
     release = sub.add_parser(
@@ -4887,7 +5279,7 @@ def main() -> int:
             result = hook_protocol_response(event)
             queue_hook_event(paths, event)
         else:
-            skip_lifecycle_reconcile = args.command in {"inspect", "recommend"} or (
+            skip_lifecycle_reconcile = args.command in {"inspect", "recommend", "status"} or (
                 args.command == "sweep" and args.dry_run
             )
             if not skip_lifecycle_reconcile and args.command != "maintenance":
@@ -4936,7 +5328,12 @@ def main() -> int:
             elif args.command == "hold":
                 result = command_hold(args, paths, config)
             elif args.command == "maintenance":
-                result = command_maintenance(paths, config)
+                if args.dry_run:
+                    if config.get("maintenance_mode") != "retention":
+                        raise LifecycleError("maintenance --dry-run requires retention mode")
+                    result = command_retention(paths, config, dry_run=True)
+                else:
+                    result = command_maintenance(paths, config)
             elif args.command == "restore":
                 result = command_restore(args, paths)
             elif args.command == "release-checkpoint":

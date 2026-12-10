@@ -11,7 +11,7 @@
   "sweep_interval_hours": 6,
   "max_quarantine_per_run": 2,
   "max_compact_per_run": 1,
-  "max_purge_per_run": 2,
+  "max_purge_per_run": 40,
   "auto_adopt_after": "2026-07-28T12:48:07+00:00",
   "auto_adopt_min_age_seconds": 0,
   "orphan_active_hours": 24,
@@ -30,5 +30,10 @@
   "recovery_store_quota_gib": 20,
   "recovery_gc_days": 7,
   "max_recovery_gc_per_run": 2,
-  "max_output_cleanup_per_run": 2
+  "max_output_cleanup_per_run": 2,
+  "maintenance_mode": "retention",
+  "idle_days": 30,
+  "output_idle_hours": 24,
+  "retention_batch_size": 80,
+  "retention_run_seconds": 180
 }

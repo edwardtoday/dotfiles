@@ -6,7 +6,9 @@
   <string>com.edwardtoday.codex-tmp-lifecycle</string>
   <key>ProgramArguments</key>
   <array>
-    <string>__HOME__/.bin/codex-tmp-launchd</string>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec "$HOME/.bin/codex-tmp-launchd"</string>
   </array>
   <key>RunAtLoad</key>
   <true/>

@@ -4,5 +4,9 @@ set -eu
 state_dir="${CODEX_TMP_STATE:-$HOME/.local/state/codex-tmp}"
 mkdir -p "$state_dir"
 chmod 700 "$state_dir"
+if [ -f "$state_dir/launchd.log" ] && [ "$(wc -c < "$state_dir/launchd.log")" -gt 1048576 ]; then
+    mv -f "$state_dir/launchd.log" "$state_dir/launchd.log.1"
+fi
+umask 077
 
 exec "$HOME/.bin/codex-tmp" maintenance --quiet >>"$state_dir/launchd.log" 2>&1

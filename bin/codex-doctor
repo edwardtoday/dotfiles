@@ -5,6 +5,7 @@ set -euo pipefail
 CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
 CONFIG_FILE="${CODEX_HOME}/config.toml"
 SKILLS_DIR="${CODEX_HOME}/skills"
+AGENTS_SKILLS_DIR="${HOME}/.agents/skills"
 BIN_DIR="${HOME}/.bin"
 AGENTS_FILE="${HOME}/.AGENTS.md"
 AGENTS_DIR="${HOME}/.AGENTS.d"
@@ -15,10 +16,9 @@ FAIL_COUNT=0
 VERBOSE=0
 
 REQUIRED_FEATURES=(
-  skills
-  js_repl
-  multi_agent
-  unified_exec
+  multi_agent_v2
+  memories
+  prevent_idle_sleep
 )
 
 RECOMMENDED_COMMANDS=(
@@ -109,7 +109,7 @@ read_top_level_value() {
 
 list_mcp_servers() {
   awk '
-    /^\[mcp_servers\./ {
+    /^\[mcp_servers\.[^].]+\][[:space:]]*$/ {
       line = $0
       sub(/^\[mcp_servers\./, "", line)
       sub(/\][[:space:]]*$/, "", line)
@@ -212,11 +212,12 @@ check_skills() {
   fi
 
   for skill_name in "${CUSTOM_SKILLS[@]}"; do
-    local skill_file="${SKILLS_DIR}/${skill_name}/SKILL.md"
-    if [ -f "$skill_file" ]; then
+    local codex_skill_file="${SKILLS_DIR}/${skill_name}/SKILL.md"
+    local agents_skill_file="${AGENTS_SKILLS_DIR}/${skill_name}/SKILL.md"
+    if [ -f "$agents_skill_file" ] || [ -f "$codex_skill_file" ]; then
       pass "custom skill present" "${skill_name}"
     else
-      fail "custom skill missing" "$skill_file"
+      fail "custom skill missing" "${agents_skill_file} (or ${codex_skill_file})"
     fi
   done
 
