@@ -1,0 +1,189 @@
+schema_version = 10
+selected_device = "unit:948f8742"
+
+[app_settings]
+launch_at_login = true
+check_for_updates = true
+auto_install_updates = true
+update_prompt_seen = true
+show_in_menu_bar = false
+capture_mouse_events = true
+app_icon = "openlogi"
+auto_download_assets = true
+asset_source = "automatic"
+thumbwheel_sensitivity = 14
+appearance = "system"
+smooth_scroll = false
+vertical_scroll_sensitivity = 14
+ui_scale = "normal"
+device_view_mode = "grid"
+mouse_profile_target = "pointer"
+low_battery_notifications = true
+lock_key_notifications = true
+animate_desktop_switch = true
+
+[devices]
+
+[devices."serial:2253ce061f48".identity]
+display_name = "MX Keys Mini for Business"
+codename = "MX Keys Mini for Business"
+kind = "keyboard"
+
+[devices."receiver:5d7b754277d981f0:slot:1".lighting]
+enabled = true
+color = "ffffff"
+brightness = 100
+
+[devices."serial:2253ce061f48".identity.model_info]
+entity_count = 3
+unit_id = [
+    0,
+    0,
+    0,
+    0,
+]
+model_ids = [
+    45934,
+    0,
+    0,
+]
+extended_model_id = 0
+
+[devices."serial:2253ce061f48".identity.model_info.transports]
+usb = false
+equad = false
+btle = true
+bluetooth = false
+
+[devices."serial:2253ce061f48".identity.capabilities]
+buttons = true
+pointer = false
+lighting = false
+scroll_inversion = false
+hires_wheel = false
+thumbwheel = false
+haptic_feedback = false
+haptic_panel = false
+dpi_gestures = false
+fn_lock = true
+os_layout = true
+report_rate = false
+backlight = true
+easy_switch = true
+virtual_thumbwheel = false
+pointer_scaling = false
+force_sensing = false
+disable_keys = true
+
+[devices."serial:2253ce061f48".links."direct:046d:b36e".capabilities]
+buttons = true
+pointer = false
+lighting = false
+scroll_inversion = false
+hires_wheel = false
+thumbwheel = false
+haptic_feedback = false
+haptic_panel = false
+dpi_gestures = false
+fn_lock = true
+os_layout = true
+report_rate = false
+backlight = true
+easy_switch = true
+virtual_thumbwheel = false
+pointer_scaling = false
+force_sensing = false
+disable_keys = true
+
+[devices."unit:948f8742"]
+dpi = 1500
+scroll_resolution = "low"
+invert_scroll = true
+
+[devices."unit:948f8742".identity]
+display_name = "MX Master 3"
+codename = "Wireless Mouse MX Master 3"
+kind = "mouse"
+
+[devices."receiver:5d7b754277d981f0:slot:3".lighting]
+enabled = true
+color = "ffffff"
+brightness = 100
+
+[devices."unit:948f8742".identity.model_info]
+entity_count = 3
+unit_id = [
+    0,
+    0,
+    0,
+    0,
+]
+model_ids = [
+    45091,
+    16514,
+    0,
+]
+extended_model_id = 0
+
+[devices."unit:948f8742".identity.model_info.transports]
+usb = false
+equad = true
+btle = true
+bluetooth = false
+
+[devices."unit:948f8742".identity.capabilities]
+buttons = true
+pointer = true
+lighting = false
+scroll_inversion = true
+hires_wheel = true
+thumbwheel = true
+haptic_feedback = false
+haptic_panel = false
+dpi_gestures = true
+fn_lock = false
+os_layout = false
+report_rate = false
+backlight = false
+easy_switch = false
+virtual_thumbwheel = false
+pointer_scaling = false
+force_sensing = false
+disable_keys = false
+
+[devices."unit:948f8742".links."direct:046d:b023".capabilities]
+buttons = true
+pointer = true
+lighting = false
+scroll_inversion = true
+hires_wheel = true
+thumbwheel = true
+haptic_feedback = false
+haptic_panel = false
+dpi_gestures = true
+fn_lock = false
+os_layout = false
+report_rate = false
+backlight = false
+easy_switch = false
+virtual_thumbwheel = false
+pointer_scaling = false
+force_sensing = false
+disable_keys = false
+
+[devices."unit:948f8742".bindings.GestureButton]
+Up = "AppExpose"
+Down = "ShowDesktop"
+Left = "NextDesktop"
+Right = "PreviousDesktop"
+Click = "MissionControl"
+
+[keyboard]
+
+[devices."unit:948f8742".bindings]
+DpiToggle = "ToggleSmartShift"
+
+[devices."unit:948f8742".smartshift]
+mode = "ratchet"
+auto_disengage = 10
+tunable_torque = 0

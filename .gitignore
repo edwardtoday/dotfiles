@@ -7,6 +7,14 @@ config
 config/*
 !config/ghostty/
 !config/ghostty/**
+!config/atuin/
+!config/atuin/config.toml
+!config/btop/
+!config/btop/btop.conf
+!config/openlogi/
+!config/openlogi/config.toml
+!config/pip/
+!config/pip/pip.conf
 
 # Claude local state
 claude/backups/
@@ -24,7 +32,11 @@ claude/todos/
 
 # Codex local state
 codex/.codex-global-state.json*
+codex/.codex-global-state.sqlite*
 codex/..codex-global-state.json*
+codex/archive-receipts/
+codex/backups/
+codex/*.lock
 codex/.personality_migration
 codex/archived_sessions/
 codex/auth.json
