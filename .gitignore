@@ -155,3 +155,7 @@ gemini/settings.json.*
 gemini/skills/
 codex/session-provider-backups/
 codex/session-archive.toml
+
+# Antigravity runtime state and migration backups
+gemini/antigravity/
+gemini/antigravity-migration-backups/
