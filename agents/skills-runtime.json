@@ -988,15 +988,17 @@
       "dependencies": []
     },
     {
-      "tree_sha256": "51783dbabc02ebe7d22e03075a48eaacd2e365c531d0d1befcf19952c698c910",
-      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/51783dbabc02ebe7d22e03075a48eaacd2e365c531d0d1befcf19952c698c910.tar.gz",
-      "archive_sha256": "e988bd078d65d78400b15fc92b021fc0e8bc6d3e176b2cb7f0d70f0e7bcf5a63",
+      "tree_sha256": "4d75d22eeb32c49dc06589fdb416972f7b5b12af742b41c0b46b5b9d95b2ec02",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/4d75d22eeb32c49dc06589fdb416972f7b5b12af742b41c0b46b5b9d95b2ec02.tar.gz",
+      "archive_sha256": "4b32ea519e2deec1b8e8a286c96d6b6fbdfcf1f5f05362d9e0c456515a53ca2c",
       "name": "video-generation-workflows",
       "runtime_path": "/Users/qingpei/.agents/skills/video-generation-workflows",
-      "source_path": "/Users/qingpei/.agents/skills/video-generation-workflows",
+      "source_path": "/Users/qingpei/.local/share/agent-skills/personal/skills/video-generation-workflows",
       "origin": {
-        "kind": "unrecorded",
-        "note": "No verified upstream entry; exact current local content is preserved, not attributed to an invented source."
+        "kind": "git",
+        "repository": "https://github.com/edwardtoday/agent-skills-private.git",
+        "ref": "main",
+        "subdir": "skills/video-generation-workflows"
       },
       "dependencies": []
     },
@@ -1043,6 +1045,21 @@
         "repository": "https://github.com/edwardtoday/agent-skills-private.git",
         "ref": "main",
         "subdir": "skills/video-to-obsidian-note"
+      },
+      "dependencies": []
+    },
+    {
+      "tree_sha256": "bd23c95e4dc86f8abaccfd59f834dcae813ef1c726f0fa563d619810bb5b3766",
+      "archive": "/Users/qingpei/.local/share/agent-skills/snapshots/bd23c95e4dc86f8abaccfd59f834dcae813ef1c726f0fa563d619810bb5b3766.tar.gz",
+      "archive_sha256": "f47c2ccc210b08ae4a4e93a2de10ad837285ee5a0473223b7fe14d8756a11b42",
+      "name": "volcengine-ark-seedance",
+      "runtime_path": "/Users/qingpei/.agents/skills/volcengine-ark-seedance",
+      "source_path": "/Users/qingpei/.local/share/agent-skills/personal/skills/volcengine-ark-seedance",
+      "origin": {
+        "kind": "git",
+        "repository": "https://github.com/edwardtoday/agent-skills-private.git",
+        "ref": "main",
+        "subdir": "skills/volcengine-ark-seedance"
       },
       "dependencies": []
     },
@@ -1336,5 +1353,5 @@
       "dependencies": []
     }
   ],
-  "updated_at": "2026-12-07T03:15:45Z"
+  "updated_at": "2026-12-23T11:12:26Z"
 }
