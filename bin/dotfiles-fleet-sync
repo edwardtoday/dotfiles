@@ -981,15 +981,20 @@ def sync_repo(
         if remote_opt is None and local_opt is None:
             continue
 
-        if base_file.is_file():
-            base_txt = base_file.read_text(encoding="utf-8", errors="replace")
+        if local_opt is None and not base_file.is_file() and remote_opt is not None:
+            # 远端新增文件在本机旧工作树尚未检出：直接拉取远端内容，绝不误判为本机清空。
+            merged_txt = remote_opt
+            conflicts = []
         else:
-            base_txt = git_initial_base_blob(repo_dir, remote_rev, it.relpath)
+            if base_file.is_file():
+                base_txt = base_file.read_text(encoding="utf-8", errors="replace")
+            else:
+                base_txt = git_initial_base_blob(repo_dir, remote_rev, it.relpath)
 
-        local_txt = local_opt if local_opt is not None else ""
-        remote_txt = remote_opt if remote_opt is not None else ""
+            local_txt = local_opt if local_opt is not None else ""
+            remote_txt = remote_opt if remote_opt is not None else ""
 
-        merged_txt, conflicts = dispatch_merge(it.merger, base_txt, local_txt, remote_txt, work_dir)
+            merged_txt, conflicts = dispatch_merge(it.merger, base_txt, local_txt, remote_txt, work_dir)
         err = validate_shell_syntax(it.shell_check, merged_txt, work_dir)
         if err is not None:
             report.syntax_rejected.append(f"{it.relpath}: {err}")
