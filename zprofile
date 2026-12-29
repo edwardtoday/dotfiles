@@ -44,12 +44,14 @@ if [[ -o interactive ]]; then
   [ -r /opt/homebrew/opt/autoenv/activate.sh ] && source /opt/homebrew/opt/autoenv/activate.sh
 fi
 
-# Prefer Homebrew Ruby for login shells as well
-export PATH="/opt/homebrew/opt/ruby/bin:$PATH"
-export GEM_HOME="${GEM_HOME:-/opt/homebrew/lib/ruby/gems/$(/opt/homebrew/opt/ruby/bin/ruby -e 'print RbConfig::CONFIG["ruby_version"]')}"
-# 防止历史环境里残留的尾随空格污染 PATH（如 "...gems/4.x.x /bin"）
-GEM_HOME="${GEM_HOME%"${GEM_HOME##*[![:space:]]}"}"
-export PATH="$GEM_HOME/bin:$PATH"
+# 仅在 Homebrew Ruby 可用时设置其路径和 gem 环境。
+if [[ -x /opt/homebrew/opt/ruby/bin/ruby ]]; then
+  export PATH="/opt/homebrew/opt/ruby/bin:$PATH"
+  export GEM_HOME="${GEM_HOME:-/opt/homebrew/lib/ruby/gems/$(/opt/homebrew/opt/ruby/bin/ruby -e 'print RbConfig::CONFIG["ruby_version"]')}"
+  # 防止历史环境里残留的尾随空格污染 PATH（如 "...gems/4.x.x /bin"）
+  GEM_HOME="${GEM_HOME%"${GEM_HOME##*[![:space:]]}"}"
+  export PATH="$GEM_HOME/bin:$PATH"
+fi
 export PATH="$HOME/.cargo/bin:$PATH"
 
 # PATH de-dup and prune for login shells

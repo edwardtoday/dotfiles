@@ -200,14 +200,14 @@ alias svn-clean='pwd && find . -type d -name .svn -print0 | xargs -0 rm -rf'
 
 # Homebrew
 
-alias ibrew='arch -x86_64 /usr/local/bin/brew'
+[ -x /usr/local/bin/brew ] && alias ibrew='arch -x86_64 /usr/local/bin/brew'
 alias brew='/opt/homebrew/bin/brew'
 
 # Updates
 #############################################################################
 alias update.pip3distribute='cd ~/Downloads && curl -O http://python-distribute.org/distribute_setup.py && sudo python3 distribute_setup.py && rm distribute_setup.py distribute-*.tar.gz'
 
-alias update.brew='brew update; brew upgrade --yes; brew autoremove; brew cleanup --prune=all -s'
+alias update.brew='brew update && brew upgrade --yes && brew autoremove && brew cleanup --prune=all -s'
 # alias update.ibrew='ibrew update; ibrew upgrade; ibrew autoremove; ibrew cleanup --prune=all -s'
 alias update.mac='sudo softwareupdate -i -a'
 alias update.npm='npm install -g npm@latest; npm update -g'

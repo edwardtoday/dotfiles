@@ -1,0 +1,1124 @@
+#!/usr/bin/env python3
+"""
+dotfiles-fleet-sync: 三台主力 Mac (mbp14 / mbp16 / m4mini) 每日配置与共享凭据同步器。
+
+核心设计约束：
+1. 私钥严格独立：严禁同步或改写任何 SSH/GPG 私钥（id_* 无 .pub、*.pem、*.ppk、*.key、sansi、gnupg/*）。
+2. 白名单与脏工作树隔离：仅同步明确白名单路径，通过独立临时 GIT_INDEX_FILE 基于 origin/osx 提交与推送，
+   绝不触碰或误提交仓库内其他未提交文件（如 Brewfile、openlogi、hammerspoon 独立特性分支等）。
+3. 软链自愈：若某个受管软链被外部工具（如 rclone、SSH Config Editor、sed -i、Ansible copy）写成了普通文件，
+   先将其内容与仓库版本做结构化合并吸收回仓库，再自动重建软链。
+4. 结构化三方并集合并：按环境变量/函数块、SSH Host 块、INI section/key、netrc machine 块或行集合做三方合并，
+   多机各自新增记录自动无损取并集；同键双改冲突保留本机值并将双方快照写入 0600 本地冲突备份目录。
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+
+FORBIDDEN_PRIVATE_PATTERNS: Tuple[str, ...] = (
+    "ssh/id_rsa",
+    "ssh/id_ed25519",
+    "ssh/id_ecdsa",
+    "ssh/id_dsa",
+    "ssh/sansi",
+    "ssh/*.pem",
+    "ssh/*.ppk",
+    "ssh/*.key",
+    "certs/*.key",
+    "certs/**/*.key",
+    "gnupg/*",
+    "gnupg/**/*",
+)
+
+
+def assert_not_private_key(relpath: str) -> None:
+    norm = relpath.strip("/")
+    for pat in FORBIDDEN_PRIVATE_PATTERNS:
+        if fnmatch.fnmatch(norm, pat):
+            raise ValueError(f"安全护栏拦截：严禁同步私钥或 GPG 目录路径 {relpath!r}")
+    base = os.path.basename(norm)
+    if norm.startswith("ssh/id_") and not base.endswith(".pub"):
+        raise ValueError(f"安全护栏拦截：严禁同步 SSH 私钥 {relpath!r}")
+
+
+@dataclass(frozen=True)
+class ManagedItem:
+    relpath: str
+    links: Tuple[str, ...] = ()
+    merger: str = "git_merge"  # env | ssh_config | lineset | ini | netrc | git_merge
+    mode: int = 0o600
+    shell_check: Optional[str] = None  # zsh | bash | sh
+    reload_launchctl_env: bool = False
+
+
+PRIVATE_MANAGED_ITEMS: Tuple[ManagedItem, ...] = (
+    ManagedItem("extra_env", ("~/.extra_env",), merger="env", mode=0o600, shell_check="zsh", reload_launchctl_env=True),
+    ManagedItem("extra_login", ("~/.extra_login",), merger="env", mode=0o600, shell_check="zsh"),
+    ManagedItem("extra", ("~/.extra",), merger="git_merge", mode=0o600, shell_check="zsh"),
+    ManagedItem("ssh/config", ("~/.ssh/config",), merger="ssh_config", mode=0o600),
+    ManagedItem("ssh/authorized_keys", ("~/.ssh/authorized_keys",), merger="lineset", mode=0o600),
+    ManagedItem("ssh/known_hosts", ("~/.ssh/known_hosts",), merger="lineset", mode=0o600),
+    ManagedItem("ssh/known_hosts.gitlab-beijing", ("~/.ssh/known_hosts.gitlab-beijing",), merger="lineset", mode=0o600),
+    ManagedItem("ssh/proxy-direct-or-pi4b.sh", ("~/.ssh/proxy-direct-or-pi4b.sh",), merger="git_merge", mode=0o700, shell_check="bash"),
+    ManagedItem("aws/config", ("~/.aws/config",), merger="ini", mode=0o600),
+    ManagedItem("aws/credentials", ("~/.aws/credentials",), merger="ini", mode=0o600),
+    ManagedItem("rclone.conf", ("~/.rclone.conf", "~/.config/rclone/rclone.conf"), merger="ini", mode=0o600),
+    ManagedItem("netrc", ("~/.netrc",), merger="netrc", mode=0o600),
+    ManagedItem("config/linode-cli", ("~/.config/linode-cli",), merger="ini", mode=0o600),
+    ManagedItem("config/glab-cli/config.yml", ("~/.config/glab-cli/config.yml",), merger="git_merge", mode=0o600),
+    ManagedItem("config/glab-cli/aliases.yml", ("~/.config/glab-cli/aliases.yml",), merger="git_merge", mode=0o600),
+    ManagedItem("config/immich/auth.yml", ("~/.config/immich/auth.yml",), merger="git_merge", mode=0o600),
+    ManagedItem("config/gitrepos.toml", ("~/.config/gitrepos.toml",), merger="git_merge", mode=0o600),
+    ManagedItem("agent-team-feishu-secrets.json", (), merger="git_merge", mode=0o600),
+    ManagedItem("install.rb", (), merger="git_merge", mode=0o755),
+)
+
+PUBLIC_STATIC_ITEMS: Tuple[ManagedItem, ...] = (
+    ManagedItem("AGENTS.md", ("~/.AGENTS.md", "~/.codex/AGENTS.md", "~/.claude/CLAUDE.md"), merger="git_merge", mode=0o644),
+    ManagedItem("zshrc", ("~/.zshrc",), merger="git_merge", mode=0o644, shell_check="zsh"),
+    ManagedItem("zprofile", ("~/.zprofile",), merger="git_merge", mode=0o644, shell_check="zsh"),
+    ManagedItem("zshenv", ("~/.zshenv",), merger="git_merge", mode=0o644, shell_check="zsh"),
+    ManagedItem("profile", ("~/.profile",), merger="git_merge", mode=0o644, shell_check="sh"),
+    ManagedItem("bashrc", ("~/.bashrc",), merger="git_merge", mode=0o644, shell_check="bash"),
+    ManagedItem("bash_profile", ("~/.bash_profile",), merger="git_merge", mode=0o644, shell_check="bash"),
+    ManagedItem("shellaliases", ("~/.shellaliases",), merger="git_merge", mode=0o644, shell_check="zsh"),
+    ManagedItem("shellfuncs", ("~/.shellfuncs",), merger="git_merge", mode=0o644, shell_check="zsh"),
+    ManagedItem("shellpaths", ("~/.shellpaths",), merger="git_merge", mode=0o644, shell_check="zsh"),
+    ManagedItem("gitconfig", ("~/.gitconfig",), merger="git_merge", mode=0o644),
+    ManagedItem("npmrc", ("~/.npmrc",), merger="git_merge", mode=0o600),
+    ManagedItem("config/starship.toml", ("~/.config/starship.toml",), merger="git_merge", mode=0o644),
+    ManagedItem("bin/agent-env", (), merger="git_merge", mode=0o755),
+    ManagedItem("bin/dotfiles-fleet-sync", ("~/.local/bin/dotfiles-fleet-sync",), merger="git_merge", mode=0o755),
+)
+
+
+# ---------------------------------------------------------------------------
+# Generic 3-Way Ordered Map Algebra
+# ---------------------------------------------------------------------------
+
+def merge_3way_ordered_map(
+    base: "OrderedDict[str, str]",
+    local: "OrderedDict[str, str]",
+    remote: "OrderedDict[str, str]",
+    submerger: Optional[Callable[[str, str, str], Tuple[str, bool]]] = None,
+) -> Tuple["OrderedDict[str, str]", List[Tuple[str, str, str]]]:
+    """
+    三方有序键值合并：
+    - 两端各自新增的不同键全部保留（先保 local 顺序，再追加 remote 新增键）。
+    - 一端未改、另一端修改或删除：采纳修改或删除。
+    - 两端同时把同一键改为不同值：若提供 submerger 则递归子合并，否则保留 local 并记录冲突对 (key, local_val, remote_val)。
+    """
+    ordered_keys: List[str] = list(local.keys())
+    for k in remote.keys():
+        if k not in local:
+            ordered_keys.append(k)
+    for k in base.keys():
+        if k not in local and k not in remote:
+            ordered_keys.append(k)
+
+    merged: "OrderedDict[str, str]" = OrderedDict()
+    conflicts: List[Tuple[str, str, str]] = []
+    seen = set()
+
+    for k in ordered_keys:
+        if k in seen:
+            continue
+        seen.add(k)
+        b = base.get(k)
+        l = local.get(k)
+        r = remote.get(k)
+
+        if l == r:
+            if l is not None:
+                merged[k] = l
+            continue
+
+        if b is None:
+            if r is None and l is not None:
+                merged[k] = l
+            elif l is None and r is not None:
+                merged[k] = r
+            elif l is not None and r is not None:
+                if submerger is not None:
+                    val, had_conflict = submerger("", l, r)
+                    merged[k] = val
+                    if had_conflict:
+                        conflicts.append((k, l, r))
+                else:
+                    merged[k] = l
+                    conflicts.append((k, l, r))
+            continue
+
+        # b is not None
+        if l == b:
+            if r is not None:
+                merged[k] = r
+            # else remote deleted -> omit
+        elif r == b:
+            if l is not None:
+                merged[k] = l
+            # else local deleted -> omit
+        else:
+            # Both modified or one modified and one deleted
+            if l is not None and r is not None and submerger is not None:
+                val, had_conflict = submerger(b, l, r)
+                merged[k] = val
+                if had_conflict:
+                    conflicts.append((k, l, r))
+            elif l is not None:
+                merged[k] = l
+                if r is not None:
+                    conflicts.append((k, l, r))
+            elif r is not None:
+                merged[k] = r
+
+    return merged, conflicts
+
+
+# ---------------------------------------------------------------------------
+# File-Type Parsers & Mergers
+# ---------------------------------------------------------------------------
+
+_ENV_VAR_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=")
+_FUNC_START_RE = re.compile(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{")
+
+
+def parse_env_blocks(text: str) -> "OrderedDict[str, str]":
+    """将 shell 环境文件拆成带前置注释的语义块（头部守卫、var:KEY、func:NAME、尾部注释）。"""
+    blocks: "OrderedDict[str, str]" = OrderedDict()
+    if not text:
+        return blocks
+
+    lines = text.splitlines(keepends=True)
+    i = 0
+    n = len(lines)
+    pending: List[str] = []
+    raw_idx = 0
+    var_counts: Dict[str, int] = {}
+
+    # Capture leading idempotency guard `if [ -n "${...}" ]; then ... fi`
+    while i < n and (not lines[i].strip() or lines[i].lstrip().startswith("#")):
+        pending.append(lines[i])
+        i += 1
+    if i < n and lines[i].lstrip().startswith("if ") and "EXTRA_ENV_LOADED" in lines[i]:
+        guard_lines = list(pending)
+        pending.clear()
+        while i < n:
+            guard_lines.append(lines[i])
+            if lines[i].strip() == "fi":
+                i += 1
+                break
+            i += 1
+        blocks["__GUARD__"] = "".join(guard_lines)
+
+    while i < n:
+        ln = lines[i]
+        s = ln.strip()
+        if not s or s.startswith("#"):
+            pending.append(ln)
+            i += 1
+            continue
+
+        m_func = _FUNC_START_RE.match(ln)
+        if m_func:
+            fname = m_func.group(1)
+            f_lines = list(pending) + [ln]
+            pending.clear()
+            brace_depth = ln.count("{") - ln.count("}")
+            i += 1
+            while i < n and brace_depth > 0:
+                f_lines.append(lines[i])
+                brace_depth += lines[i].count("{") - lines[i].count("}")
+                i += 1
+            blocks[f"func:{fname}"] = "".join(f_lines)
+            continue
+
+        m_var = _ENV_VAR_RE.match(ln)
+        if m_var:
+            vname = m_var.group(1)
+            v_lines = list(pending) + [ln]
+            pending.clear()
+            # Handle basic multiline double/single quoted values if unclosed on first line
+            i += 1
+            occ = var_counts.get(vname, 0)
+            var_counts[vname] = occ + 1
+            key = f"var:{vname}" if occ == 0 else f"var:{vname}#{occ}"
+            blocks[key] = "".join(v_lines)
+            continue
+
+        # Any other standalone shell statement
+        raw_lines = list(pending) + [ln]
+        pending.clear()
+        h = hashlib.sha256(s.encode("utf-8")).hexdigest()[:10]
+        key = f"stmt:{h}"
+        if key in blocks:
+            raw_idx += 1
+            key = f"stmt:{h}#{raw_idx}"
+        blocks[key] = "".join(raw_lines)
+        i += 1
+
+    if pending:
+        blocks["__TRAILER__"] = "".join(pending)
+    return blocks
+
+
+def serialize_blocks(blocks: "OrderedDict[str, str]") -> str:
+    if not blocks:
+        return ""
+    # Keep __TRAILER__ last and __GUARD__ first if present
+    out: List[str] = []
+    if "__GUARD__" in blocks:
+        chunk = blocks["__GUARD__"]
+        out.append(chunk if chunk.endswith("\n") else chunk + "\n")
+    for k, v in blocks.items():
+        if k in ("__GUARD__", "__TRAILER__"):
+            continue
+        out.append(v if v.endswith("\n") else v + "\n")
+    if "__TRAILER__" in blocks:
+        out.append(blocks["__TRAILER__"])
+    res = "".join(out)
+    return res
+
+
+def merge_env(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
+    if local == remote:
+        return local, []
+    b_map = parse_env_blocks(base)
+    l_map = parse_env_blocks(local)
+    r_map = parse_env_blocks(remote)
+    merged, conflicts = merge_3way_ordered_map(b_map, l_map, r_map)
+    return serialize_blocks(merged), [c[0] for c in conflicts]
+
+
+_SSH_HOST_RE = re.compile(r"^\s*Host\s+(.+?)\s*$", re.IGNORECASE)
+
+
+def normalize_ssh_dropbox_paths(text: str) -> str:
+    # ~/Dropbox exists on all 3 Macs, whereas ~/Library/CloudStorage/Dropbox does not exist on mbp14.
+    text = text.replace("/Users/qingpei/Library/CloudStorage/Dropbox/", "/Users/qingpei/Dropbox/")
+    text = text.replace("~/Library/CloudStorage/Dropbox/", "~/Dropbox/")
+    text = text.replace("IdentityFile ~/git/dotfiles-private/ssh/id_rsa", "IdentityFile ~/.ssh/id_rsa")
+    return text
+
+
+def ensure_ssh_include_local(text: str) -> str:
+    inc = "Include ~/.ssh/config.local"
+    for ln in text.splitlines():
+        if ln.strip().lower() == inc.lower():
+            return text
+    return f"{inc}\n\n{text.lstrip()}" if text.strip() else f"{inc}\n"
+
+
+def parse_ssh_config_blocks(text: str) -> "OrderedDict[str, str]":
+    blocks: "OrderedDict[str, str]" = OrderedDict()
+    if not text:
+        return blocks
+    lines = text.splitlines(keepends=True)
+    header_lines: List[str] = []
+    pending_comments: List[str] = []
+    cur_key: Optional[str] = None
+    cur_lines: List[str] = []
+    host_counts: Dict[str, int] = {}
+
+    def flush_current() -> None:
+        nonlocal cur_key, cur_lines
+        if cur_key is not None:
+            blocks[cur_key] = "".join(cur_lines)
+            cur_key = None
+            cur_lines = []
+
+    for ln in lines:
+        s = ln.strip()
+        m = _SSH_HOST_RE.match(ln)
+        if m:
+            flush_current()
+            pattern = " ".join(m.group(1).split())
+            occ = host_counts.get(pattern, 0)
+            host_counts[pattern] = occ + 1
+            cur_key = f"host:{pattern}" if occ == 0 else f"host:{pattern}#{occ}"
+            cur_lines = list(pending_comments) + [ln]
+            pending_comments.clear()
+            continue
+
+        if cur_key is None:
+            if not s or s.startswith("#"):
+                pending_comments.append(ln)
+            else:
+                header_lines.extend(pending_comments)
+                pending_comments.clear()
+                header_lines.append(ln)
+        else:
+            if not s or s.startswith("#"):
+                pending_comments.append(ln)
+            else:
+                cur_lines.extend(pending_comments)
+                pending_comments.clear()
+                cur_lines.append(ln)
+
+    if cur_key is not None:
+        flush_current()
+        if pending_comments:
+            blocks["__TRAILER__"] = "".join(pending_comments)
+    else:
+        header_lines.extend(pending_comments)
+
+    if header_lines:
+        hdr = OrderedDict([("__HEADER__", "".join(header_lines))])
+        hdr.update(blocks)
+        return hdr
+    return blocks
+
+
+def serialize_ssh_blocks(blocks: "OrderedDict[str, str]") -> str:
+    out: List[str] = []
+    if "__HEADER__" in blocks:
+        h = blocks["__HEADER__"]
+        out.append(h if h.endswith("\n") else h + "\n")
+    # Keep wildcard `host:*` at the end before __TRAILER__ if any new specific hosts were appended after it
+    wildcard_items: List[Tuple[str, str]] = []
+    for k, v in blocks.items():
+        if k in ("__HEADER__", "__TRAILER__"):
+            continue
+        if k == "host:*" or k.startswith("host:*#"):
+            wildcard_items.append((k, v))
+            continue
+        out.append(v if v.endswith("\n") else v + "\n")
+    for _, v in wildcard_items:
+        out.append(v if v.endswith("\n") else v + "\n")
+    if "__TRAILER__" in blocks:
+        out.append(blocks["__TRAILER__"])
+    return ensure_ssh_include_local(normalize_ssh_dropbox_paths("".join(out)))
+
+
+def merge_ssh_config(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
+    norm_l = ensure_ssh_include_local(normalize_ssh_dropbox_paths(local)) if local else ""
+    norm_r = ensure_ssh_include_local(normalize_ssh_dropbox_paths(remote)) if remote else ""
+    if norm_l == norm_r and norm_l:
+        return norm_l, []
+    b_map = parse_ssh_config_blocks(normalize_ssh_dropbox_paths(base))
+    l_map = parse_ssh_config_blocks(norm_l)
+    r_map = parse_ssh_config_blocks(norm_r)
+    merged, conflicts = merge_3way_ordered_map(b_map, l_map, r_map)
+    return serialize_ssh_blocks(merged), [c[0] for c in conflicts]
+
+
+def merge_lineset(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
+    """三方行集合并（用于 authorized_keys 与 known_hosts，保留顺序且支持显式删除）。"""
+    if local == remote:
+        return local, []
+
+    def to_lines(txt: str) -> List[str]:
+        return [ln.rstrip("\r\n") for ln in txt.splitlines() if ln.strip()]
+
+    b_set = set(to_lines(base))
+    l_lines = to_lines(local)
+    r_lines = to_lines(remote)
+    l_set = set(l_lines)
+    r_set = set(r_lines)
+
+    deleted_by_local = b_set - l_set
+    deleted_by_remote = b_set - r_set
+
+    out: List[str] = []
+    seen = set()
+    for ln in l_lines:
+        if ln in seen:
+            continue
+        if ln in b_set and ln in deleted_by_remote:
+            continue
+        seen.add(ln)
+        out.append(ln)
+
+    for ln in r_lines:
+        if ln in seen:
+            continue
+        if ln in b_set and ln in deleted_by_local:
+            continue
+        seen.add(ln)
+        out.append(ln)
+
+    return ("\n".join(out) + "\n") if out else "", []
+
+
+_INI_SEC_RE = re.compile(r"^\s*\[(.+?)\]\s*$")
+
+
+def parse_ini_sections(text: str) -> "OrderedDict[str, OrderedDict[str, str]]":
+    secs: "OrderedDict[str, OrderedDict[str, str]]" = OrderedDict()
+    if not text:
+        return secs
+    cur_sec = "__PREAMBLE__"
+    secs[cur_sec] = OrderedDict()
+    pending: List[str] = []
+    raw_idx = 0
+
+    for ln in text.splitlines(keepends=True):
+        s = ln.strip()
+        m = _INI_SEC_RE.match(ln)
+        if m:
+            sec_name = m.group(1).strip()
+            if sec_name not in secs:
+                secs[sec_name] = OrderedDict()
+            if pending:
+                secs[sec_name]["__HEADER_COMMENTS__"] = "".join(pending)
+                pending.clear()
+            cur_sec = sec_name
+            continue
+        if not s or s.startswith(("#", ";")):
+            pending.append(ln)
+            continue
+        if "=" in ln:
+            k = ln.split("=", 1)[0].strip()
+            secs[cur_sec][f"kv:{k}"] = "".join(pending) + (ln if ln.endswith("\n") else ln + "\n")
+            pending.clear()
+        else:
+            raw_idx += 1
+            secs[cur_sec][f"raw:{raw_idx}"] = "".join(pending) + (ln if ln.endswith("\n") else ln + "\n")
+            pending.clear()
+
+    if pending:
+        secs[cur_sec]["__TRAILER__"] = "".join(pending)
+    if not secs["__PREAMBLE__"]:
+        del secs["__PREAMBLE__"]
+    return secs
+
+
+def serialize_ini_sections(secs: "OrderedDict[str, OrderedDict[str, str]]") -> str:
+    out: List[str] = []
+    for sec_name, kv_map in secs.items():
+        if sec_name == "__PREAMBLE__":
+            for v in kv_map.values():
+                out.append(v)
+            continue
+        if out and not out[-1].endswith("\n\n"):
+            if not out[-1].endswith("\n"):
+                out.append("\n")
+            out.append("\n")
+        if "__HEADER_COMMENTS__" in kv_map:
+            out.append(kv_map["__HEADER_COMMENTS__"])
+        out.append(f"[{sec_name}]\n")
+        for k, v in kv_map.items():
+            if k in ("__HEADER_COMMENTS__", "__TRAILER__"):
+                continue
+            out.append(v if v.endswith("\n") else v + "\n")
+        if "__TRAILER__" in kv_map:
+            out.append(kv_map["__TRAILER__"])
+    res = "".join(out)
+    return res
+
+
+def merge_ini(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
+    if local == remote:
+        return local, []
+    b_secs = parse_ini_sections(base)
+    l_secs = parse_ini_sections(local)
+    r_secs = parse_ini_sections(remote)
+
+    all_sec_keys: List[str] = list(l_secs.keys())
+    for sk in r_secs.keys():
+        if sk not in l_secs:
+            all_sec_keys.append(sk)
+
+    out_secs: "OrderedDict[str, OrderedDict[str, str]]" = OrderedDict()
+    conflict_keys: List[str] = []
+
+    for sk in all_sec_keys:
+        b_has = sk in b_secs
+        l_has = sk in l_secs
+        r_has = sk in r_secs
+        if l_has and not r_has:
+            if b_has and l_secs[sk] == b_secs[sk]:
+                continue  # deleted by remote
+            out_secs[sk] = l_secs[sk]
+        elif r_has and not l_has:
+            if b_has and r_secs[sk] == b_secs[sk]:
+                continue  # deleted by local
+            out_secs[sk] = r_secs[sk]
+        elif l_has and r_has:
+            merged_kv, confs = merge_3way_ordered_map(
+                b_secs.get(sk, OrderedDict()),
+                l_secs[sk],
+                r_secs[sk],
+            )
+            out_secs[sk] = merged_kv
+            for ck, _, _ in confs:
+                conflict_keys.append(f"[{sk}].{ck}")
+
+    return serialize_ini_sections(out_secs), conflict_keys
+
+
+_NETRC_MACHINE_RE = re.compile(r"^\s*(machine\s+\S+|default)\b", re.IGNORECASE)
+
+
+def parse_netrc_blocks(text: str) -> "OrderedDict[str, str]":
+    blocks: "OrderedDict[str, str]" = OrderedDict()
+    if not text:
+        return blocks
+    cur_key: Optional[str] = None
+    buf: List[str] = []
+    for ln in text.splitlines(keepends=True):
+        m = _NETRC_MACHINE_RE.match(ln)
+        if m:
+            if cur_key is not None:
+                blocks[cur_key] = "".join(buf)
+            elif buf:
+                blocks["__HEADER__"] = "".join(buf)
+            cur_key = " ".join(m.group(1).lower().split())
+            buf = [ln]
+        else:
+            buf.append(ln)
+    if cur_key is not None:
+        blocks[cur_key] = "".join(buf)
+    elif buf:
+        blocks["__HEADER__"] = "".join(buf)
+    return blocks
+
+
+def merge_netrc(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
+    if local == remote:
+        return local, []
+    merged, confs = merge_3way_ordered_map(
+        parse_netrc_blocks(base),
+        parse_netrc_blocks(local),
+        parse_netrc_blocks(remote),
+    )
+    return serialize_blocks(merged), [c[0] for c in confs]
+
+
+def merge_git_file(base: str, local: str, remote: str, work_dir: Path) -> Tuple[str, List[str]]:
+    if local == remote:
+        return local, []
+    if local == base:
+        return remote, []
+    if remote == base:
+        return local, []
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    f_l = work_dir / "local.tmp"
+    f_b = work_dir / "base.tmp"
+    f_r = work_dir / "remote.tmp"
+    try:
+        for fp, content in ((f_l, local), (f_b, base), (f_r, remote)):
+            fp.write_text(content, encoding="utf-8")
+            os.chmod(fp, 0o600)
+        proc = subprocess.run(
+            ["git", "merge-file", "-p", str(f_l), str(f_b), str(f_r)],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode == 0:
+            return proc.stdout, []
+        # Overlapping hunk conflict: never emit `<<<<<<<` conflict markers into live dotfiles!
+        # Keep --ours (local) and return conflict notification so caller backs up both versions.
+        proc_ours = subprocess.run(
+            ["git", "merge-file", "-p", "--ours", str(f_l), str(f_b), str(f_r)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return proc_ours.stdout, ["overlapping_hunk"]
+    finally:
+        for fp in (f_l, f_b, f_r):
+            fp.unlink(missing_ok=True)
+
+
+def dispatch_merge(merger: str, base: str, local: str, remote: str, work_dir: Path) -> Tuple[str, List[str]]:
+    if merger == "env":
+        return merge_env(base, local, remote)
+    if merger == "ssh_config":
+        return merge_ssh_config(base, local, remote)
+    if merger == "lineset":
+        return merge_lineset(base, local, remote)
+    if merger == "ini":
+        return merge_ini(base, local, remote)
+    if merger == "netrc":
+        return merge_netrc(base, local, remote)
+    return merge_git_file(base, local, remote, work_dir)
+
+
+# ---------------------------------------------------------------------------
+# Validation, Symlink Healing & Isolated Git Plumbing Sync
+# ---------------------------------------------------------------------------
+
+def validate_shell_syntax(shell: Optional[str], content: str, work_dir: Path) -> Optional[str]:
+    if not shell:
+        return None
+    work_dir.mkdir(parents=True, exist_ok=True)
+    probe = work_dir / f"syntax_check.{shell}"
+    try:
+        probe.write_text(content, encoding="utf-8")
+        os.chmod(probe, 0o600)
+        bin_path = f"/bin/{shell}" if os.path.exists(f"/bin/{shell}") else shell
+        proc = subprocess.run([bin_path, "-n", str(probe)], capture_output=True, text=True)
+        if proc.returncode != 0:
+            return (proc.stderr or proc.stdout).strip()
+        return None
+    finally:
+        probe.unlink(missing_ok=True)
+
+
+def atomic_write_text(path: Path, content: str, mode: int, work_dir: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    # Write temp in same filesystem (path.parent) so os.replace is atomic
+    tmp = path.parent / f".{path.name}.sync-tmp-{os.getpid()}"
+    try:
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+
+
+def git_run(repo: Path, args: Sequence[str], env: Optional[Dict[str, str]] = None, check: bool = True) -> subprocess.CompletedProcess:
+    run_env = os.environ.copy()
+    if env:
+        run_env.update(env)
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        env=run_env,
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+def git_read_blob(repo: Path, rev: str, relpath: str) -> Optional[str]:
+    proc = git_run(repo, ["show", f"{rev}:{relpath}"], check=False)
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def git_initial_base_blob(repo: Path, remote_rev: Optional[str], relpath: str) -> str:
+    """首次运行尚无本地 base 快照时，取 git merge-base(HEAD, origin/osx) 的对应文件作为真实共同祖先。"""
+    if remote_rev:
+        mb = git_run(repo, ["merge-base", "HEAD", remote_rev], check=False)
+        if mb.returncode == 0 and mb.stdout.strip():
+            blob = git_read_blob(repo, mb.stdout.strip(), relpath)
+            if blob is not None:
+                return blob
+    head_blob = git_read_blob(repo, "HEAD", relpath)
+    if head_blob is not None:
+        return head_blob
+    if remote_rev:
+        rem_blob = git_read_blob(repo, remote_rev, relpath)
+        if rem_blob is not None:
+            return rem_blob
+    return ""
+
+
+def expand_with_home(raw_path: str, home_dir: Path) -> Path:
+    if raw_path == "~":
+        return home_dir
+    if raw_path.startswith("~/"):
+        return home_dir / raw_path[2:]
+    return Path(os.path.expanduser(raw_path))
+
+
+def discover_public_items(repo: Path, remote_rev: Optional[str], home_dir: Path) -> List[ManagedItem]:
+    items = list(PUBLIC_STATIC_ITEMS)
+    seen = {it.relpath for it in items}
+    agents_d = repo / "AGENTS.d"
+    names = set()
+    if agents_d.is_dir():
+        for p in agents_d.glob("*.md"):
+            names.add(p.name)
+    home_agents_d = home_dir / ".AGENTS.d"
+    if home_agents_d.is_dir():
+        for p in home_agents_d.glob("*.md"):
+            names.add(p.name)
+    if remote_rev:
+        proc = git_run(repo, ["ls-tree", "--name-only", remote_rev, "AGENTS.d/"], check=False)
+        if proc.returncode == 0:
+            for ln in proc.stdout.splitlines():
+                bn = os.path.basename(ln.strip())
+                if bn.endswith(".md"):
+                    names.add(bn)
+    for bn in sorted(names):
+        rel = f"AGENTS.d/{bn}"
+        if rel not in seen:
+            items.append(ManagedItem(rel, (f"~/.AGENTS.d/{bn}",), merger="git_merge", mode=0o644))
+            seen.add(rel)
+    return items
+
+
+def collect_local_pubkeys(home_dir: Path) -> List[str]:
+    ssh_dir = home_dir / ".ssh"
+    lines: List[str] = []
+    for pub_name in ("id_ed25519.pub", "id_rsa.pub", "id_ecdsa.pub"):
+        p = ssh_dir / pub_name
+        if p.is_file():
+            txt = p.read_text(encoding="utf-8", errors="replace").strip()
+            if txt and txt.startswith(("ssh-", "ecdsa-")):
+                lines.append(txt)
+    return lines
+
+
+@dataclass
+class RepoSyncReport:
+    repo_name: str
+    healed_links: List[str] = field(default_factory=list)
+    updated_from_remote: List[str] = field(default_factory=list)
+    queued_for_push: List[str] = field(default_factory=list)
+    conflicts_backed_up: List[str] = field(default_factory=list)
+    syntax_rejected: List[str] = field(default_factory=list)
+    pushed_commit: Optional[str] = None
+    reload_launchctl_needed: bool = False
+
+
+def sync_repo(
+    repo_name: str,
+    repo_dir: Path,
+    items: Optional[Sequence[ManagedItem]],
+    state_dir: Path,
+    branch: str = "osx",
+    dry_run: bool = False,
+    no_push: bool = False,
+    offline: bool = False,
+    home_dir: Optional[Path] = None,
+) -> RepoSyncReport:
+    report = RepoSyncReport(repo_name=repo_name)
+    effective_home = (home_dir or Path.home()).resolve()
+
+    work_dir = state_dir / "work"
+    base_root = state_dir / "base" / repo_name
+    ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup_root = state_dir / "backups" / ts / repo_name
+    conflict_root = state_dir / "conflicts" / ts / repo_name
+
+    remote_rev: Optional[str] = None
+    if not offline:
+        fetch_proc = git_run(repo_dir, ["fetch", "--quiet", "origin", branch], check=False)
+        if fetch_proc.returncode == 0:
+            rev_proc = git_run(repo_dir, ["rev-parse", f"refs/remotes/origin/{branch}"], check=False)
+            if rev_proc.returncode == 0:
+                remote_rev = rev_proc.stdout.strip()
+
+    if items is None:
+        if repo_name == "dotfiles":
+            resolved_items: Sequence[ManagedItem] = discover_public_items(repo_dir, remote_rev, effective_home)
+        else:
+            resolved_items = PRIVATE_MANAGED_ITEMS
+    else:
+        resolved_items = items
+
+    for it in resolved_items:
+        assert_not_private_key(it.relpath)
+
+    # Step 1: Self-heal any broken/disconnected symlinks by absorbing local edits into repo_path
+    dry_run_absorbed: Dict[str, str] = {}
+    for it in resolved_items:
+        repo_path = repo_dir / it.relpath
+        base_file = base_root / it.relpath
+        base_txt = base_file.read_text(encoding="utf-8", errors="replace") if base_file.is_file() else git_initial_base_blob(repo_dir, remote_rev, it.relpath)
+
+        for raw_link in it.links:
+            link_path = expand_with_home(raw_link, effective_home)
+            expected_target = str(repo_path)
+
+            # Guard against directory symlinks (e.g. ~/.AGENTS.d -> ~/git/dotfiles/AGENTS.d)
+            # or chained symlinks that already resolve to the exact same file path / inode!
+            if os.path.realpath(str(link_path)) == os.path.realpath(str(repo_path)):
+                continue
+            if link_path.exists() and repo_path.exists() and os.path.samefile(link_path, repo_path):
+                continue
+
+            if link_path.is_symlink():
+                # Symlink pointing elsewhere or dangling -> repoint safely
+                report.healed_links.append(raw_link)
+                if not dry_run:
+                    link_path.unlink()
+                    link_path.parent.mkdir(parents=True, exist_ok=True)
+                    os.symlink(expected_target, link_path)
+                continue
+
+            if link_path.exists() and link_path.is_file():
+                # Regular file where symlink should be! Absorb any changes into repo_path first.
+                home_txt = link_path.read_text(encoding="utf-8", errors="replace")
+                repo_txt = dry_run_absorbed.get(
+                    it.relpath,
+                    repo_path.read_text(encoding="utf-8", errors="replace") if repo_path.is_file() else "",
+                )
+                report.healed_links.append(raw_link)
+                merged_absorb = home_txt
+                if home_txt != repo_txt:
+                    if repo_txt:
+                        merged_absorb, _ = dispatch_merge(it.merger, base_txt, home_txt, repo_txt, work_dir)
+                    else:
+                        merged_absorb = home_txt
+                err = validate_shell_syntax(it.shell_check, merged_absorb, work_dir)
+                if err is None:
+                    dry_run_absorbed[it.relpath] = merged_absorb
+                if not dry_run:
+                    b_dst = backup_root / f"{it.relpath}.from_home_file"
+                    b_dst.parent.mkdir(parents=True, exist_ok=True)
+                    atomic_write_text(b_dst, home_txt, 0o600, work_dir)
+                    if home_txt != repo_txt and err is None:
+                        if repo_txt:
+                            r_dst = backup_root / f"{it.relpath}.prev_repo_file"
+                            atomic_write_text(r_dst, repo_txt, 0o600, work_dir)
+                        atomic_write_text(repo_path, merged_absorb, it.mode, work_dir)
+                    tmp_link = link_path.parent / f".{link_path.name}.ln-{os.getpid()}"
+                    tmp_link.unlink(missing_ok=True)
+                    os.symlink(expected_target, tmp_link)
+                    os.replace(tmp_link, link_path)
+            elif not link_path.exists():
+                if repo_path.exists() or (remote_rev and git_read_blob(repo_dir, remote_rev, it.relpath) is not None):
+                    report.healed_links.append(raw_link)
+                    if not dry_run:
+                        link_path.parent.mkdir(parents=True, exist_ok=True)
+                        if os.path.basename(str(link_path.parent)) in (".ssh", ".aws", "rclone", "glab-cli", "immich"):
+                            os.chmod(link_path.parent, 0o700)
+                        os.symlink(expected_target, link_path)
+
+    # Special helper for authorized_keys: ensure this host's own public keys are present (never private keys!)
+    if repo_name == "dotfiles-private":
+        ak_path = repo_dir / "ssh/authorized_keys"
+        if ak_path.is_file() and not dry_run:
+            cur_ak = ak_path.read_text(encoding="utf-8", errors="replace")
+            existing_ak_lines = {ln.strip() for ln in cur_ak.splitlines() if ln.strip()}
+            added_pubs = [pk for pk in collect_local_pubkeys(effective_home) if pk not in existing_ak_lines]
+            if added_pubs:
+                new_ak = cur_ak.rstrip("\n") + ("\n" if cur_ak.strip() else "") + "\n".join(added_pubs) + "\n"
+                atomic_write_text(ak_path, new_ak, 0o600, work_dir)
+
+    if offline or not remote_rev:
+        if not dry_run:
+            for it in resolved_items:
+                rp = repo_dir / it.relpath
+                if rp.is_file():
+                    os.chmod(rp, it.mode)
+        return report
+
+    # Step 2: 3-Way Merge each whitelisted item against (base, local, origin/osx)
+    to_push_blobs: Dict[str, Tuple[str, int]] = {}
+    merged_results: Dict[str, Tuple[ManagedItem, str, Optional[str]]] = {}
+
+    for it in resolved_items:
+        repo_path = repo_dir / it.relpath
+        base_file = base_root / it.relpath
+        remote_opt = git_read_blob(repo_dir, remote_rev, it.relpath)
+        local_opt = dry_run_absorbed.get(
+            it.relpath,
+            repo_path.read_text(encoding="utf-8", errors="replace") if repo_path.is_file() else None,
+        )
+
+        if remote_opt is None and local_opt is None:
+            continue
+
+        if base_file.is_file():
+            base_txt = base_file.read_text(encoding="utf-8", errors="replace")
+        else:
+            base_txt = git_initial_base_blob(repo_dir, remote_rev, it.relpath)
+
+        local_txt = local_opt if local_opt is not None else ""
+        remote_txt = remote_opt if remote_opt is not None else ""
+
+        merged_txt, conflicts = dispatch_merge(it.merger, base_txt, local_txt, remote_txt, work_dir)
+        err = validate_shell_syntax(it.shell_check, merged_txt, work_dir)
+        if err is not None:
+            report.syntax_rejected.append(f"{it.relpath}: {err}")
+            continue
+
+        if conflicts:
+            report.conflicts_backed_up.extend(f"{it.relpath}:{c}" for c in conflicts)
+            if not dry_run:
+                c_dir = conflict_root / it.relpath
+                c_dir.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write_text(Path(f"{c_dir}.local"), local_txt, 0o600, work_dir)
+                atomic_write_text(Path(f"{c_dir}.remote"), remote_txt, 0o600, work_dir)
+
+        if local_opt != merged_txt:
+            report.updated_from_remote.append(it.relpath)
+            if it.reload_launchctl_env:
+                report.reload_launchctl_needed = True
+            if not dry_run:
+                atomic_write_text(repo_path, merged_txt, it.mode, work_dir)
+                # Ensure any missing symlinks now that repo_path exists
+                for raw_link in it.links:
+                    lp = expand_with_home(raw_link, effective_home)
+                    if not lp.exists() and not lp.is_symlink():
+                        lp.parent.mkdir(parents=True, exist_ok=True)
+                        os.symlink(str(repo_path), lp)
+        elif not dry_run and repo_path.is_file():
+            os.chmod(repo_path, it.mode)
+
+        if remote_opt != merged_txt:
+            report.queued_for_push.append(it.relpath)
+            git_mode = 0o100755 if (it.mode & 0o111) else 0o100644
+            to_push_blobs[it.relpath] = (merged_txt, git_mode)
+
+        merged_results[it.relpath] = (it, merged_txt, remote_opt)
+
+    # Step 3: Commit & push ONLY changed whitelisted paths on top of origin/osx via temporary GIT_INDEX_FILE
+    pushed_ok = False
+    if to_push_blobs and not dry_run and not no_push:
+        tmp_idx = work_dir / f"git-index-{repo_name}-{os.getpid()}"
+        tmp_idx.unlink(missing_ok=True)
+        try:
+            idx_env = {"GIT_INDEX_FILE": str(tmp_idx)}
+            git_run(repo_dir, ["read-tree", remote_rev], env=idx_env)
+            for rel, (content, gmode) in sorted(to_push_blobs.items()):
+                blob_proc = subprocess.run(
+                    ["git", "-C", str(repo_dir), "hash-object", "-w", "--stdin"],
+                    input=content,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                blob_sha = blob_proc.stdout.strip()
+                git_run(repo_dir, ["update-index", "--add", "--cacheinfo", f"{gmode:o},{blob_sha},{rel}"], env=idx_env)
+            tree_sha = git_run(repo_dir, ["write-tree"], env=idx_env).stdout.strip()
+            host_short = socket.gethostname().split(".")[0]
+            changed_summary = ", ".join(sorted(to_push_blobs.keys())[:5])
+            if len(to_push_blobs) > 5:
+                changed_summary += f" 等 {len(to_push_blobs)} 项"
+            msg = f"自动同步 {host_short} 配置：{changed_summary}"
+            commit_sha = subprocess.run(
+                ["git", "-C", str(repo_dir), "commit-tree", tree_sha, "-p", remote_rev, "-m", msg],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            push_proc = git_run(repo_dir, ["push", "origin", f"{commit_sha}:refs/heads/{branch}"], check=False)
+            if push_proc.returncode == 0:
+                pushed_ok = True
+                report.pushed_commit = commit_sha[:8]
+                git_run(repo_dir, ["update-ref", f"refs/remotes/origin/{branch}", commit_sha])
+                # If working tree HEAD is currently on `branch`, advance local branch ref & refresh ONLY whitelisted index entries
+                cur_branch = git_run(repo_dir, ["symbolic-ref", "--quiet", "--short", "HEAD"], check=False).stdout.strip()
+                if cur_branch == branch:
+                    local_head = git_run(repo_dir, ["rev-parse", "HEAD"], check=False).stdout.strip()
+                    if local_head == remote_rev:
+                        git_run(repo_dir, ["update-ref", f"refs/heads/{branch}", commit_sha])
+                        for rel in to_push_blobs.keys():
+                            git_run(repo_dir, ["reset", "-q", commit_sha, "--", rel], check=False)
+        finally:
+            tmp_idx.unlink(missing_ok=True)
+
+    # Step 4: Update saved base snapshots ONLY to what is confirmed on origin/osx
+    if not dry_run:
+        for rel, (it, merged_txt, remote_opt) in merged_results.items():
+            new_base: Optional[str] = None
+            if pushed_ok and rel in to_push_blobs:
+                new_base = merged_txt
+            elif rel not in to_push_blobs:
+                new_base = merged_txt
+            elif remote_opt is not None:
+                new_base = remote_opt
+            if new_base is not None:
+                bf = base_root / rel
+                atomic_write_text(bf, new_base, 0o600, work_dir)
+
+    return report
+
+
+def run_sync(args: argparse.Namespace) -> int:
+    state_dir = Path(os.path.expanduser(args.state_dir))
+    state_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(state_dir, 0o700)
+
+    lock_path = state_dir / "sync.lock"
+    with open(lock_path, "w", encoding="utf-8") as lock_fh:
+        try:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("dotfiles-fleet-sync: 已有实例正在运行，本次跳过。")
+            return 0
+
+        reports: List[RepoSyncReport] = []
+        priv_dir = Path(os.path.expanduser(args.private_dir))
+        pub_dir = Path(os.path.expanduser(args.dotfiles_dir))
+
+        if priv_dir.is_dir():
+            reports.append(
+                sync_repo(
+                    "dotfiles-private",
+                    priv_dir,
+                    None,
+                    state_dir=state_dir,
+                    branch=args.branch,
+                    dry_run=args.dry_run,
+                    no_push=args.no_push,
+                    offline=args.offline,
+                )
+            )
+        if pub_dir.is_dir():
+            reports.append(
+                sync_repo(
+                    "dotfiles",
+                    pub_dir,
+                    None,
+                    state_dir=state_dir,
+                    branch=args.branch,
+                    dry_run=args.dry_run,
+                    no_push=args.no_push,
+                    offline=args.offline,
+                )
+            )
+
+        need_env_reload = any(r.reload_launchctl_needed for r in reports)
+        if need_env_reload and not args.dry_run:
+            env_helper = Path.home() / ".local/bin/codex-launchctl-env"
+            if os.access(env_helper, os.X_OK):
+                subprocess.run([str(env_helper)], check=False)
+
+        summary = {
+            "timestamp": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+            "host": socket.gethostname(),
+            "dry_run": args.dry_run,
+            "repos": [
+                {
+                    "repo": r.repo_name,
+                    "healed_links": r.healed_links,
+                    "updated_from_remote": r.updated_from_remote,
+                    "queued_for_push": r.queued_for_push,
+                    "pushed_commit": r.pushed_commit,
+                    "conflicts_backed_up": r.conflicts_backed_up,
+                    "syntax_rejected": r.syntax_rejected,
+                }
+                for r in reports
+            ],
+        }
+        if not args.dry_run:
+            atomic_write_text(state_dir / "last_status.json", json.dumps(summary, ensure_ascii=False, indent=2) + "\n", 0o600, state_dir / "work")
+        print(json.dumps(summary, ensure_ascii=False))
+        has_syntax_err = any(bool(r.syntax_rejected) for r in reports)
+        return 1 if has_syntax_err else 0
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="Sync whitelisted dotfiles and dotfiles-private across Qingpei's 3 Macs.")
+    p.add_argument("--dotfiles-dir", default="~/git/dotfiles")
+    p.add_argument("--private-dir", default="~/git/dotfiles-private")
+    p.add_argument("--state-dir", default="~/Library/Application Support/io.qingpei.dotfiles-fleet-sync")
+    p.add_argument("--branch", default="osx")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--no-push", action="store_true")
+    p.add_argument("--offline", action="store_true")
+    return p
+
+
+if __name__ == "__main__":
+    sys.exit(run_sync(build_arg_parser().parse_args()))

@@ -16,7 +16,7 @@
 
 ## 文件索引
 
-- `codex-scheduled-tasks.md`：全局入口按需引用的 cron/Heartbeat 选择、运行及回读偏好
+- `codex-scheduled-tasks.md`：全局入口按需引用的跨宿主（Codex cron/Heartbeat、Antigravity 定时自动化）计划任务运行及回读偏好
 - `project-context.md`：何时需要项目级上下文文件，以及建议记录什么
 - `dotfiles-context.md`：本仓库（dotfiles）特定上下文
 - `documentation-policy.md`：文档同步策略与更新触发条件

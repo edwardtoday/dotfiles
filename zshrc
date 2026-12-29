@@ -54,13 +54,15 @@ bindkey "^A" vi-beginning-of-line
 bindkey "^E" vi-end-of-line
 bindkey -M viins "^K" kill-line
 
-# Prefer Homebrew Ruby over system Ruby
-export PATH="/opt/homebrew/opt/ruby/bin:$PATH"
-# Add user-installed gem executables to PATH for Homebrew Ruby
-export GEM_HOME="${GEM_HOME:-/opt/homebrew/lib/ruby/gems/$(/opt/homebrew/opt/ruby/bin/ruby -e 'print RbConfig::CONFIG["ruby_version"]')}"
-# 防止历史环境里残留的尾随空格污染 PATH（如 "...gems/4.x.x /bin"）
-GEM_HOME="${GEM_HOME%"${GEM_HOME##*[![:space:]]}"}"
-export PATH="$GEM_HOME/bin:$PATH"
+# 仅在 Homebrew Ruby 可用时设置其路径和 gem 环境。
+if [[ -x /opt/homebrew/opt/ruby/bin/ruby ]]; then
+  export PATH="/opt/homebrew/opt/ruby/bin:$PATH"
+  # Add user-installed gem executables to PATH for Homebrew Ruby
+  export GEM_HOME="${GEM_HOME:-/opt/homebrew/lib/ruby/gems/$(/opt/homebrew/opt/ruby/bin/ruby -e 'print RbConfig::CONFIG["ruby_version"]')}"
+  # 防止历史环境里残留的尾随空格污染 PATH（如 "...gems/4.x.x /bin"）
+  GEM_HOME="${GEM_HOME%"${GEM_HOME##*[![:space:]]}"}"
+  export PATH="$GEM_HOME/bin:$PATH"
+fi
 # Use user-level prefix for global npm installs
 export NPM_CONFIG_PREFIX="$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"

@@ -4,9 +4,9 @@
 
 ## 1. Sansi 本地仓库复用
 
-- 处理 `git.sansi.net` 项目前，先确认 `/Volumes/T7/git-sansi` 已挂载，并用目标 remote URL 在该目录查找同源仓库。
+- 处理 `git.sansi.net` 项目时，按本机实际挂载选择仓库根目录：`qingpei-m4mini`（含 `.local`）使用 `/Volumes/7100s/git-sansi`，使用 T7 的主机用 `/Volumes/T7/git-sansi`。只核对本机对应卷和目录，用目标 remote URL 查找同源仓库。
 - 同源仓库存在时，优先在原仓库 fetch 后切换或更新目标分支；需要隔离并发修改时，从该仓库创建 `git worktree`，不要重复完整 clone。
-- T7 没有同源仓库但任务仍需要本地副本时，首选在 `/Volumes/T7/git-sansi` 下对应的 canonical path clone；只有 T7 不可用或该路径不能满足任务时，才选择其他临时位置，并在 session 中说明原因。
+- 未找到同源仓库且任务确需本地副本时，优先在上述仓库根目录下按 GitLab 命名空间和项目路径 clone；该目录不可用或不能满足任务时，按全局临时文件规则选择可用位置，并说明原因。
 - 本地测试生成的 Cargo `target`、`node_modules`、`dist`、coverage 等可再生大目录不属于恢复证据；验收完成后立即删除，或使用有明确清理策略的共享缓存。
 
 ## 2. Merge Request 约定

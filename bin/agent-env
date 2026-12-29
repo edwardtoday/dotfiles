@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""为独立 Agent 提供共享缓存与环境读写锁，不代替依赖兼容性判断。"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+
+def settings() -> tuple[Path, Path]:
+    cache = Path(os.environ.get("AGENT_ENV_CACHE_ROOT", "/Volumes/7100s/.codex-local/caches")).expanduser()
+    state = Path(os.environ.get("AGENT_ENV_STATE", "~/.local/state/agent-env")).expanduser()
+    return cache, state
+
+
+def cache_environment(cache: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    defaults = {"UV_CACHE_DIR": "uv", "GOCACHE": "go-build", "GOMODCACHE": "go-mod",
+                "YARN_CACHE_FOLDER": "yarn", "PIP_CACHE_DIR": "pip"}
+    for key, suffix in defaults.items():
+        env.setdefault(key, str(cache / suffix))
+    if "npm_config_cache" not in env and "NPM_CONFIG_CACHE" not in env:
+        env["npm_config_cache"] = str(cache / "npm")
+    return env
+
+
+def check_volume(path: Path) -> None:
+    # 外置卷缺失时不能创建同名目录，导致大体积写入落到内置盘。
+    absolute = path.absolute()
+    if len(absolute.parts) > 2 and absolute.parts[1] == "Volumes":
+        volume = Path(*absolute.parts[:3])
+        if not os.path.ismount(volume):
+            raise ValueError(f"卷未挂载：{volume}")
+
+
+def canonical_path(path: Path) -> Path:
+    resolved = path.resolve()
+    current = Path(resolved.anchor)
+    for part in resolved.parts[1:]:
+        target = current / part
+        if target.exists() and current.is_dir():
+            names = os.listdir(current)
+            if part not in names:
+                # 大小写不敏感 APFS 上 resolve 不会恢复实际大小写。
+                part = next(name for name in names if (current / name).samefile(target))
+        current /= part
+    return current
+
+
+def write_record(path: Path, record: dict) -> None:
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+    tmp.chmod(0o600)
+    tmp.replace(path)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("status", help="列出已登记环境和默认缓存，不输出完整进程环境")
+    execute = sub.add_parser("exec", help="通过共享使用锁或独占更新锁执行前台命令")
+    execute.add_argument("--env", required=True, help="虚拟环境或 Node 项目目录；路径别名会归一化")
+    execute.add_argument("--update", action="store_true", help="独占更新；失败后禁止普通使用，直到修复成功")
+    execute.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    cache, state = settings()
+    if args.action == "status":
+        env = cache_environment(cache)
+        keys = ("UV_CACHE_DIR", "GOCACHE", "GOMODCACHE", "YARN_CACHE_FOLDER", "PIP_CACHE_DIR",
+                "npm_config_cache", "NPM_CONFIG_CACHE")
+        records = []
+        if state.is_dir():
+            for path in sorted(state.glob("*/environment.json")):
+                records.append(json.loads(path.read_text()))
+        print(json.dumps({"cache_root": str(cache), "cache_variables": {k: env[k] for k in keys if k in env},
+                          "environments": records}, ensure_ascii=False, indent=2))
+        return 0
+    command = args.command
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        parser.error("exec 需要 -- 后的命令")
+    path = canonical_path(Path(args.env).expanduser())
+    check_volume(Path(args.env).expanduser())
+    check_volume(path)
+    check_volume(cache)
+    check_volume(cache.resolve())
+    env = cache_environment(cache)
+    for key in ("UV_CACHE_DIR", "GOCACHE", "GOMODCACHE", "YARN_CACHE_FOLDER", "PIP_CACHE_DIR",
+                "npm_config_cache", "NPM_CONFIG_CACHE"):
+        if key in env:
+            check_volume(Path(env[key]).expanduser())
+            check_volume(Path(env[key]).expanduser().resolve())
+    if not path.is_dir():
+        raise ValueError(f"环境目录不存在：{path}")
+    identity = hashlib.sha256(os.fsencode(path)).hexdigest()
+    entry = state / identity
+    entry.mkdir(parents=True, exist_ok=True, mode=0o700)
+    record_path = entry / "environment.json"
+    with (entry / "lock").open("a+") as lock:
+        try:
+            fcntl.flock(lock, (fcntl.LOCK_EX if args.update else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"环境正被其他任务使用或更新，稍后重试：{path}", file=sys.stderr)
+            return 75
+        record = json.loads(record_path.read_text()) if record_path.exists() else {"path": str(path)}
+        if not record_path.exists():
+            write_record(record_path, record)
+        if record.get("needs_check") and not args.update:
+            print("上次更新未成功；先用 --update 修复并验证环境。", file=sys.stderr)
+            return 78
+        if args.update:
+            record.update(needs_check=True, update_started=time.time())
+            write_record(record_path, record)
+        # 使用者各自记录租约，多个读取进程不竞争同一个元数据文件。
+        lease = entry / f"lease-{os.getpid()}.json"
+        write_record(lease, {"pid": os.getpid(), "mode": "update" if args.update else "use",
+                             "started": time.time(), "session": os.environ.get("CODEX_THREAD_ID")})
+        try:
+            result = subprocess.run(command, env=env, check=False, pass_fds=(lock.fileno(),))
+            if args.update:
+                record.update(needs_check=result.returncode != 0, last_update=time.time(),
+                              last_exit_code=result.returncode)
+                write_record(record_path, record)
+            return result.returncode if result.returncode >= 0 else 128 - result.returncode
+        finally:
+            lease.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError) as exc:
+        print(f"agent-env: {exc}", file=sys.stderr)
+        sys.exit(2)
+    except KeyboardInterrupt:
+        sys.exit(130)

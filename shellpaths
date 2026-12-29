@@ -6,7 +6,6 @@ export MANPATH="/usr/local/man:/usr/local/mysql/man:/usr/local/git/man:$MANPATH"
 
 # edwardtoday's Scripts
 export PATH=~/.bin:$PATH
-export PATH=~/.bin/tsc_tools_for_mac:$PATH
 
 # System
 export PATH=/bin:$PATH
@@ -58,6 +57,11 @@ export PATH="/opt/homebrew/opt/mysql-client/bin:$PATH"
 
 # uv
 export PATH="$HOME/.local/bin:$PATH"
+
+# npm global
+if [ -d "$HOME/.npm-global/bin" ]; then
+  export PATH="$HOME/.npm-global/bin:$PATH"
+fi
 
 # Homebrew OpenJDK as default
 if [ -d "/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home" ]; then
