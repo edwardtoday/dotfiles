@@ -300,6 +300,10 @@ def serialize_blocks(blocks: "OrderedDict[str, str]") -> str:
 def merge_env(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
     if local == remote:
         return local, []
+    if local == base:
+        return remote, []
+    if remote == base:
+        return local, []
     b_map = parse_env_blocks(base)
     l_map = parse_env_blocks(local)
     r_map = parse_env_blocks(remote)
@@ -408,11 +412,16 @@ def serialize_ssh_blocks(blocks: "OrderedDict[str, str]") -> str:
 
 
 def merge_ssh_config(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
+    norm_b = ensure_ssh_include_local(normalize_ssh_dropbox_paths(base)) if base else ""
     norm_l = ensure_ssh_include_local(normalize_ssh_dropbox_paths(local)) if local else ""
     norm_r = ensure_ssh_include_local(normalize_ssh_dropbox_paths(remote)) if remote else ""
     if norm_l == norm_r and norm_l:
         return norm_l, []
-    b_map = parse_ssh_config_blocks(normalize_ssh_dropbox_paths(base))
+    if norm_l == norm_b and norm_r:
+        return norm_r, []
+    if norm_r == norm_b and norm_l:
+        return norm_l, []
+    b_map = parse_ssh_config_blocks(norm_b)
     l_map = parse_ssh_config_blocks(norm_l)
     r_map = parse_ssh_config_blocks(norm_r)
     merged, conflicts = merge_3way_ordered_map(b_map, l_map, r_map)
@@ -422,6 +431,10 @@ def merge_ssh_config(base: str, local: str, remote: str) -> Tuple[str, List[str]
 def merge_lineset(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
     """三方行集合并（用于 authorized_keys 与 known_hosts，保留顺序且支持显式删除）。"""
     if local == remote:
+        return local, []
+    if local == base:
+        return remote, []
+    if remote == base:
         return local, []
 
     def to_lines(txt: str) -> List[str]:
@@ -527,6 +540,10 @@ def serialize_ini_sections(secs: "OrderedDict[str, OrderedDict[str, str]]") -> s
 def merge_ini(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
     if local == remote:
         return local, []
+    if local == base:
+        return remote, []
+    if remote == base:
+        return local, []
     b_secs = parse_ini_sections(base)
     l_secs = parse_ini_sections(local)
     r_secs = parse_ini_sections(remote)
@@ -593,6 +610,10 @@ def parse_netrc_blocks(text: str) -> "OrderedDict[str, str]":
 
 def merge_netrc(base: str, local: str, remote: str) -> Tuple[str, List[str]]:
     if local == remote:
+        return local, []
+    if local == base:
+        return remote, []
+    if remote == base:
         return local, []
     merged, confs = merge_3way_ordered_map(
         parse_netrc_blocks(base),
@@ -718,6 +739,16 @@ def git_run(repo: Path, args: Sequence[str], env: Optional[Dict[str, str]] = Non
     )
 
 
+def git_network_run(repo: Path, args: Sequence[str], home_dir: Optional[Path] = None) -> subprocess.CompletedProcess:
+    """对 fetch/push 执行一次自动重试（第二次回退 HTTP/1.1 以规避偶发代理 HTTP/2 帧重置）。"""
+    proc = git_run(repo, args, check=False, home_dir=home_dir)
+    if proc.returncode == 0:
+        return proc
+    import time
+    time.sleep(1)
+    return git_run(repo, ["-c", "http.version=HTTP/1.1", *args], check=False, home_dir=home_dir)
+
+
 def git_read_blob(repo: Path, rev: str, relpath: str) -> Optional[str]:
     proc = git_run(repo, ["show", f"{rev}:{relpath}"], check=False)
     if proc.returncode != 0:
@@ -825,10 +856,9 @@ def sync_repo(
 
     remote_rev: Optional[str] = None
     if not offline:
-        fetch_proc = git_run(
+        fetch_proc = git_network_run(
             repo_dir,
             ["fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"],
-            check=False,
             home_dir=effective_home,
         )
         if fetch_proc.returncode == 0:
@@ -1025,7 +1055,7 @@ def sync_repo(
                 text=True,
                 check=True,
             ).stdout.strip()
-            push_proc = git_run(repo_dir, ["push", "origin", f"{commit_sha}:refs/heads/{branch}"], check=False, home_dir=effective_home)
+            push_proc = git_network_run(repo_dir, ["push", "origin", f"{commit_sha}:refs/heads/{branch}"], home_dir=effective_home)
             if push_proc.returncode == 0:
                 pushed_ok = True
                 report.pushed_commit = commit_sha[:8]
