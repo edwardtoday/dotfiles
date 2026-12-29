@@ -690,8 +690,23 @@ def atomic_write_text(path: Path, content: str, mode: int, work_dir: Path) -> No
             tmp.unlink(missing_ok=True)
 
 
-def git_run(repo: Path, args: Sequence[str], env: Optional[Dict[str, str]] = None, check: bool = True) -> subprocess.CompletedProcess:
+def extract_github_token_from_extra_env(home_dir: Path) -> Optional[str]:
+    for candidate in (home_dir / ".extra_env", home_dir / "git/dotfiles-private/extra_env"):
+        if candidate.is_file():
+            for ln in candidate.read_text(encoding="utf-8", errors="replace").splitlines():
+                m = re.match(r'^\s*(?:export\s+)?GITHUB_TOKEN=["\']?([^"\'\s#]+)["\']?\s*$', ln)
+                if m and m.group(1):
+                    return m.group(1)
+    return None
+
+
+def git_run(repo: Path, args: Sequence[str], env: Optional[Dict[str, str]] = None, check: bool = True, home_dir: Optional[Path] = None) -> subprocess.CompletedProcess:
     run_env = os.environ.copy()
+    run_env["GIT_TERMINAL_PROMPT"] = "0"
+    if not run_env.get("GITHUB_TOKEN"):
+        tok = extract_github_token_from_extra_env(home_dir or Path.home())
+        if tok:
+            run_env["GITHUB_TOKEN"] = tok
     if env:
         run_env.update(env)
     return subprocess.run(
@@ -783,6 +798,7 @@ class RepoSyncReport:
     queued_for_push: List[str] = field(default_factory=list)
     conflicts_backed_up: List[str] = field(default_factory=list)
     syntax_rejected: List[str] = field(default_factory=list)
+    git_errors: List[str] = field(default_factory=list)
     pushed_commit: Optional[str] = None
     reload_launchctl_needed: bool = False
 
@@ -809,11 +825,19 @@ def sync_repo(
 
     remote_rev: Optional[str] = None
     if not offline:
-        fetch_proc = git_run(repo_dir, ["fetch", "--quiet", "origin", branch], check=False)
+        fetch_proc = git_run(
+            repo_dir,
+            ["fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"],
+            check=False,
+            home_dir=effective_home,
+        )
         if fetch_proc.returncode == 0:
-            rev_proc = git_run(repo_dir, ["rev-parse", f"refs/remotes/origin/{branch}"], check=False)
+            rev_proc = git_run(repo_dir, ["rev-parse", f"refs/remotes/origin/{branch}"], check=False, home_dir=effective_home)
             if rev_proc.returncode == 0:
                 remote_rev = rev_proc.stdout.strip()
+        else:
+            err_msg = (fetch_proc.stderr or fetch_proc.stdout).strip()
+            report.git_errors.append(f"fetch failed: {err_msg}")
 
     if items is None:
         if repo_name == "dotfiles":
@@ -1001,19 +1025,22 @@ def sync_repo(
                 text=True,
                 check=True,
             ).stdout.strip()
-            push_proc = git_run(repo_dir, ["push", "origin", f"{commit_sha}:refs/heads/{branch}"], check=False)
+            push_proc = git_run(repo_dir, ["push", "origin", f"{commit_sha}:refs/heads/{branch}"], check=False, home_dir=effective_home)
             if push_proc.returncode == 0:
                 pushed_ok = True
                 report.pushed_commit = commit_sha[:8]
-                git_run(repo_dir, ["update-ref", f"refs/remotes/origin/{branch}", commit_sha])
+                git_run(repo_dir, ["update-ref", f"refs/remotes/origin/{branch}", commit_sha], home_dir=effective_home)
                 # If working tree HEAD is currently on `branch`, advance local branch ref & refresh ONLY whitelisted index entries
-                cur_branch = git_run(repo_dir, ["symbolic-ref", "--quiet", "--short", "HEAD"], check=False).stdout.strip()
+                cur_branch = git_run(repo_dir, ["symbolic-ref", "--quiet", "--short", "HEAD"], check=False, home_dir=effective_home).stdout.strip()
                 if cur_branch == branch:
-                    local_head = git_run(repo_dir, ["rev-parse", "HEAD"], check=False).stdout.strip()
+                    local_head = git_run(repo_dir, ["rev-parse", "HEAD"], check=False, home_dir=effective_home).stdout.strip()
                     if local_head == remote_rev:
-                        git_run(repo_dir, ["update-ref", f"refs/heads/{branch}", commit_sha])
+                        git_run(repo_dir, ["update-ref", f"refs/heads/{branch}", commit_sha], home_dir=effective_home)
                         for rel in to_push_blobs.keys():
-                            git_run(repo_dir, ["reset", "-q", commit_sha, "--", rel], check=False)
+                            git_run(repo_dir, ["reset", "-q", commit_sha, "--", rel], check=False, home_dir=effective_home)
+            else:
+                err_msg = (push_proc.stderr or push_proc.stdout).strip()
+                report.git_errors.append(f"push failed: {err_msg}")
         finally:
             tmp_idx.unlink(missing_ok=True)
 
@@ -1097,6 +1124,7 @@ def run_sync(args: argparse.Namespace) -> int:
                     "pushed_commit": r.pushed_commit,
                     "conflicts_backed_up": r.conflicts_backed_up,
                     "syntax_rejected": r.syntax_rejected,
+                    "git_errors": r.git_errors,
                 }
                 for r in reports
             ],
@@ -1104,8 +1132,8 @@ def run_sync(args: argparse.Namespace) -> int:
         if not args.dry_run:
             atomic_write_text(state_dir / "last_status.json", json.dumps(summary, ensure_ascii=False, indent=2) + "\n", 0o600, state_dir / "work")
         print(json.dumps(summary, ensure_ascii=False))
-        has_syntax_err = any(bool(r.syntax_rejected) for r in reports)
-        return 1 if has_syntax_err else 0
+        has_err = any(bool(r.syntax_rejected or r.git_errors) for r in reports)
+        return 1 if has_err else 0
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
